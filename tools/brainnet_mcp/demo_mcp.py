@@ -44,7 +44,15 @@ async def seed_demo(port: int) -> tuple[int, str, str, list[str]]:
     return project_id, owner, nonmember, expected
 
 
-def run_model(port: int, token: str, prompt: str, model: str | None) -> tuple[dict, str]:
+def run_model(
+    port: int,
+    token: str,
+    prompt: str,
+    model: str | None,
+    *,
+    tool: str = "list_pending_nodes",
+    output_schema: dict | None = None,
+) -> tuple[dict, str]:
     server = Path(__file__).with_name("server.py").resolve()
     command = [
         "codex", "exec", "--json", "--ephemeral", "--ignore-user-config",
@@ -59,6 +67,10 @@ def run_model(port: int, token: str, prompt: str, model: str | None) -> tuple[di
         command.extend(["--model", model])
     env = {**os.environ, "BRAINNET_ACCESS_TOKEN": token, "BRAINNET_API_PORT": str(port)}
     with TemporaryDirectory(prefix="brainnet-mcp-client-") as cwd:
+        if output_schema is not None:
+            schema = Path(cwd) / "answer-schema.json"
+            schema.write_text(json.dumps(output_schema), encoding="utf-8")
+            command.extend(["--output-schema", str(schema)])
         run = subprocess.run(
             [*command, prompt], cwd=cwd, env=env, text=True, capture_output=True, timeout=120
         )
@@ -74,26 +86,30 @@ def run_model(port: int, token: str, prompt: str, model: str | None) -> tuple[di
     items = [event["item"] for event in events if event["type"] == "item.completed"]
     if any(item["type"] == "command_execution" for item in items):
         raise RuntimeError("The model used a shell command during the MCP demo.")
-    calls = [
-        item for item in items
-        if item["type"] == "mcp_tool_call"
-        and item["server"] == "brainnet"
-        and item["tool"] == "list_pending_nodes"
-    ]
+    calls = [item for item in items if item["type"] == "mcp_tool_call"]
     answers = [item["text"] for item in items if item["type"] == "agent_message"]
-    if len(calls) != 1 or not answers:
-        raise RuntimeError(f"Expected one BrainNet tool call and an answer. Observed: {items}")
-    return calls[0], answers[-1]
+    if not calls or not answers or any(call["server"] != "brainnet" or call["tool"] != tool for call in calls):
+        raise RuntimeError(f"Expected {tool} and an answer. Observed: {items}")
+    if any(call.get("status") != "failed" for call in calls[:-1]):
+        raise RuntimeError(f"Unexpected calls before the final {tool} call. Observed: {calls}")
+    return calls[-1], answers[-1]
+
+
+def tool_payload(call: dict) -> dict | list:
+    result = call.get("result") or {}
+    return (
+        result.get("structured_content")
+        or result.get("structuredContent")
+        or call.get("error")
+        or result["content"]
+    )
 
 
 def print_case(label: str, call: dict, answer: str) -> None:
     arguments = json.dumps(call["arguments"], ensure_ascii=False)
-    result = call.get("result") or {}
-    payload = result.get("structured_content") or result.get("structuredContent")
-    if payload is None:
-        payload = call.get("error") or result.get("content")
     print(f"### {label}\n\n**도구 호출** `{call['tool']}({arguments})`\n")
-    print(f"**도구 결과** `{json.dumps(payload, ensure_ascii=False)}`\n")
+    payload = json.dumps(tool_payload(call), ensure_ascii=False, indent=2)
+    print(f"**도구 결과**\n\n```json\n{payload}\n```\n")
     print(f"**모델 답변**\n\n{answer}\n", flush=True)
 
 

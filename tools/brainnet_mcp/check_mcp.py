@@ -1,4 +1,4 @@
-"""Exercise the MCP tool from a real stdio client against a disposable BrainNet stack."""
+"""Exercise BrainNet's MCP tools over stdio against a disposable BrainNet stack."""
 
 import argparse
 import asyncio
@@ -32,6 +32,62 @@ def server(port: int, token: str) -> StdioServerParameters:
     )
 
 
+async def add_node(
+    api: httpx.AsyncClient, path: str, parent_id: int, content: str, *, active: bool = False
+) -> int:
+    response = await api.post(path, json={"parent_id": parent_id, "content": content})
+    response.raise_for_status()
+    node_id = response.json()[0]["id"]
+    if active:
+        response = await api.post(f"{path}/{node_id}/activate")
+        response.raise_for_status()
+    return node_id
+
+
+async def check_branch(api: httpx.AsyncClient, client: ClientSession, path: str, project_id: int, root_id: int) -> None:
+    anchor = await add_node(api, path, root_id, "Onboarding\nBranch notes", active=True)
+    other_branch = await add_node(api, path, root_id, "Unrelated branch", active=True)
+    accepted = await add_node(api, path, anchor, "Existing checklist", active=True)
+    draft = await add_node(api, path, anchor, "Draft template")
+    nested = await add_node(api, path, accepted, "Nested draft")
+    await add_node(api, path, other_branch, "Out of scope")
+
+    tool = "get_branch_review_context"
+    arguments = {"project_id": project_id, "branch": "  onboarding  "}
+    result = await client.call_tool(tool, arguments)
+    assert not result.isError, result.content
+    assert result.structuredContent == {
+        "branch": {"id": anchor, "parent_id": root_id, "content": "Onboarding\nBranch notes"},
+        "accepted": [{"id": accepted, "parent_id": anchor, "content": "Existing checklist"}],
+        "pending": [
+            {"id": draft, "parent_id": anchor, "content": "Draft template"},
+            {"id": nested, "parent_id": accepted, "content": "Nested draft"},
+        ],
+        "accepted_total": 1,
+        "pending_total": 2,
+        "complete": True,
+    }
+    oversized = await client.call_tool(tool, {**arguments, "per_state_limit": 51})
+    assert oversized.isError
+    limited = await client.call_tool(tool, {"project_id": project_id, "branch": anchor, "per_state_limit": 1})
+    assert not limited.isError, limited.content
+    partial = limited.structuredContent
+    assert partial["complete"] is False and partial["pending_total"] == 2
+    assert partial["pending"] == result.structuredContent["pending"][:1]
+
+    empty = await client.call_tool(tool, {"project_id": project_id, "branch": nested})
+    assert not empty.isError and empty.structuredContent["complete"]
+    assert empty.structuredContent["accepted"] == empty.structuredContent["pending"] == []
+
+    missing = await client.call_tool(tool, {**arguments, "branch": "No matching title"})
+    assert missing.isError and "Branch title not found" in missing.content[0].text
+
+    duplicate = await add_node(api, path, other_branch, "ONBOARDING")
+    ambiguous = await client.call_tool(tool, arguments)
+    assert ambiguous.isError and "Ambiguous branch title" in ambiguous.content[0].text
+    assert f"{anchor}, {duplicate}." in ambiguous.content[0].text
+
+
 async def check(port: int) -> None:
     async with httpx.AsyncClient(
         base_url=f"http://127.0.0.1:{port}", trust_env=False, timeout=15
@@ -47,10 +103,13 @@ async def check(port: int) -> None:
         async with stdio_client(server(port, owner_token)) as (read, write):
             async with ClientSession(read, write) as client:
                 await client.initialize()
-                tools = (await client.list_tools()).tools
-                assert [tool.name for tool in tools] == ["list_pending_nodes"]
-                assert tools[0].annotations.readOnlyHint is True
-                assert set(tools[0].inputSchema["properties"]) == {"project_id", "limit"}
+                tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+                assert set(tools) == {"list_pending_nodes", "get_branch_review_context"}
+                assert all(tool.annotations.readOnlyHint is True for tool in tools.values())
+                assert set(tools["list_pending_nodes"].inputSchema["properties"]) == {"project_id", "limit"}
+                assert set(tools["get_branch_review_context"].inputSchema["properties"]) == {
+                    "project_id", "branch", "per_state_limit"
+                }
 
                 arguments = {"project_id": project_id}
                 empty = await client.call_tool("list_pending_nodes", arguments)
@@ -87,6 +146,7 @@ async def check(port: int) -> None:
                     "total": 1,
                     "nodes": [{"id": draft["id"], "parent_id": root["id"], "content": draft["content"]}],
                 }
+                await check_branch(api, client, path, project_id, root["id"])
 
         for token, expected in [
             (other_token, "Project not found or access denied."),
@@ -99,8 +159,11 @@ async def check(port: int) -> None:
                     denied = await client.call_tool("list_pending_nodes", arguments)
                     assert denied.isError and denied.structuredContent is None
                     assert any(expected in getattr(part, "text", "") for part in denied.content)
+                    review = await client.call_tool("get_branch_review_context", {**arguments, "branch": root["id"]})
+                    assert review.isError and review.structuredContent is None
+                    assert any(expected in getattr(part, "text", "") for part in review.content)
 
-    print("Passed: discovery, empty list, invalid input, filtering, limit, activation, access denial and token errors.")
+    print("Passed: pending list and branch review, including nested nodes, ambiguity, limits and access denial.")
 
 
 if __name__ == "__main__":
