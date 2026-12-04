@@ -20,20 +20,53 @@ class NodeProviderService {
     private final String aiUrl;
     private final String aiKey;
     private final String aiModel;
+    private final String localStatusUrl;
     private final long aiTimeoutSeconds;
     private final int inputLimit;
     NodeProviderService(ObjectMapper mapper,
             @Value("${OPENAI_API_URL:https://api.openai.com/v1/chat/completions}") String aiUrl,
             @Value("${OPENAI_API_KEY:}") String aiKey,
             @Value("${OPENAI_MODEL:gpt-3.5-turbo}") String aiModel,
+            @Value("${BRAINNET_LOCAL_AI_STATUS_URL:}") String localStatusUrl,
             @Value("${OPENAI_INPUT_LIMIT:2147483647}") int inputLimit,
             @Value("${OPENAI_TIMEOUT_SECONDS:30}") long aiTimeoutSeconds) {
         this.mapper=mapper; this.aiUrl=aiUrl; this.aiKey=aiKey; this.aiModel=aiModel;
+        this.localStatusUrl = localStatusUrl;
         this.inputLimit = Math.max(1, inputLimit);
         this.aiTimeoutSeconds=Math.max(1,aiTimeoutSeconds);
         this.aiHttp=HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(Duration.ofSeconds(this.aiTimeoutSeconds)).build();
     }
+    enum Readiness { DISABLED, CONFIGURED, READY, MODEL_MISSING, UNREACHABLE }
+
+    record ProviderStatus(Readiness status, String model) {}
+
+    ProviderStatus status() {
+        if (aiKey.isBlank()) return new ProviderStatus(Readiness.DISABLED, null);
+        if (localStatusUrl.isBlank()) return new ProviderStatus(Readiness.CONFIGURED, null);
+        try {
+            var request = HttpRequest.newBuilder(URI.create(localStatusUrl))
+                    .timeout(Duration.ofSeconds(2)).GET().build();
+            var response = aiHttp.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() == 200) {
+                var models = mapper.readTree(response.body()).path("models");
+                if (models.isArray()) {
+                    for (var model : models) {
+                        if (aiModel.equals(model.path("name").asText())
+                                || aiModel.equals(model.path("model").asText()))
+                            return new ProviderStatus(Readiness.READY, aiModel);
+                    }
+                    return new ProviderStatus(Readiness.MODEL_MISSING, aiModel);
+                }
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        } catch (IOException | RuntimeException ex) {
+            // The workspace stays usable during local provider setup or unavailability.
+        }
+        return new ProviderStatus(Readiness.UNREACHABLE, aiModel);
+    }
+
     String generateContent(String prompt) {
         if (aiKey == null || aiKey.isBlank()) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "AI_PROVIDER_NOT_CONFIGURED",
