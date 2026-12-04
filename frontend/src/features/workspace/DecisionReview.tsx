@@ -327,9 +327,9 @@ function HeldIdeas({ projectId, nodes, readOnly, enabled, owner, initialNode, mo
                   <p className="font-semibold">{match.verdict === "PARTIAL" ? "일부 전제 해소" : "보류 사유 해소 제안"}</p>
                   <NodeLink projectId={projectId} source={hold.source} />
                   <p className="whitespace-pre-wrap break-words"><strong>당시 보류 사유</strong> · {hold.reason}</p>
-                  <blockquote className="border-l-2 border-indigo-300 pl-3 break-words">{match.evidence_quote}</blockquote>
-                  <p className="break-words"><strong>달라진 전제</strong> · {match.changed}</p>
-                  {match.remaining && <p className="break-words"><strong>남은 확인</strong> · {match.remaining}</p>}
+                  <blockquote className="border-l-2 border-indigo-300 pl-3 whitespace-pre-wrap break-words">{match.evidence_quote}</blockquote>
+                  <p className="whitespace-pre-wrap break-words"><strong>달라진 전제</strong> · {match.changed}</p>
+                  {match.remaining && <p className="whitespace-pre-wrap break-words"><strong>남은 확인</strong> · {match.remaining}</p>}
                   {hold.reopened_at ? <p className={muted}>재검토로 전환됨</p> : !readOnly && (
                     <button className={button} disabled={action.busy} onClick={() => void action.post(`idea-holds/${hold.id}/reopen`, { check_id: job.id })}>다시 검토하기</button>
                   )}

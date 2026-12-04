@@ -122,7 +122,8 @@ test("opt-in watches new graph evidence without reviving an idea until an editor
   const evidence = await createNode("새 실험에서 사내 PC에서 한국어 회의 음성 인식 실행에 성공했다");
   const card = page.locator("article").filter({ hasText: "일부 전제 해소" });
   await expect(card).toContainText("자동 확인", { timeout: 20000 });
-  await expect(card).toContainText("한국어 음성 인식 정확도를 확인해야 합니다.");
+  await expect(card.getByText(/남은 확인.*한국어 음성 인식률이 낮음/)).toBeVisible();
+  await expect(card).toContainText("음성을 외부로 보내지 않고 처리할 수 있습니다.");
   await expect(card.getByRole("link", { name: `지도에서 노드 #${evidence.id} 보기` })).toBeVisible();
   const before = await (await request.get(`${base}/idea-holds`, { headers: owner.headers })).json();
   expect(before.items[0].reopened_at).toBeNull();

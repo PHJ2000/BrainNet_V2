@@ -48,7 +48,7 @@ async def completion(request: Request):
     await asyncio.sleep(.2)
     answer = '' if '[empty]' in prompt else '1. 검증용 아이디어'
     system = body['messages'][0]['content']
-    if "source_a와 source_b" in system:
+    if "두 요구사항은 source_a와 source_b" in system:
         sources = json.loads(prompt)
         quote = "원문에 없는 문장" if "[bad-quote]" in prompt else sources['source_a']
         answer = json.dumps({
@@ -59,16 +59,15 @@ async def completion(request: Request):
     if "evidence는 새 근거" in system:
         data = json.loads(prompt)
         evidence = data['evidence']
-        matches = []
+        confirmed = []
         if "사내 PC에서" in evidence:
-            matches = [{
+            confirmed = [{
                 'candidate': hold['candidate'],
-                'verdict': 'PARTIAL',
-                'changed': "음성을 외부로 보내지 않고 처리할 수 있습니다.",
-                'remaining': "한국어 음성 인식 정확도를 확인해야 합니다.",
-                'evidence_quote': evidence,
-            } for hold in data['candidates'] if "음성" in hold['reason']]
-        answer = json.dumps({'matches': matches}, ensure_ascii=False)
+                'condition': condition['condition'],
+                'quote': evidence,
+                'change': "음성을 외부로 보내지 않고 처리할 수 있습니다.",
+            } for hold in data['candidates'] for condition in hold['conditions'] if "외부" in condition['blocker']]
+        answer = json.dumps({'confirmed': confirmed}, ensure_ascii=False)
     if '[blank-first]' in prompt:
         answer = '\n1. 검증용 아이디어'
     return {'id': 'fixture', 'object': 'chat.completion', 'created': int(time.time()),
