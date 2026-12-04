@@ -17,4 +17,3 @@ assignees: ""
 ## 작업 내용
 - (예: Spring Boot 버전 3.2.0으로 올림)
 - (예: 불필요한 로그 파일 .gitignore에 추가)
-

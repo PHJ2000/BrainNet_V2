@@ -41,7 +41,8 @@
 ## ✅ 테스트 실행 결과 (필수)
 ### 로컬
 ```
-./gradlew test
+# Spring 변경 예시 · 저장소 루트에서 실행
+mvn -B -f spring/vertical-slice/pom.xml test
 ```
 - ✅/❌ 결과:
 
