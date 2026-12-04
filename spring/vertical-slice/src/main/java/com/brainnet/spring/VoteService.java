@@ -20,6 +20,13 @@ class VoteService {
 
     record History(long id, long project_id, Long tag_summary_id, OffsetDateTime decided_at) {}
 
+    record Candidate(long tag_id, String tag_name, Long summary_id, String summary_text,
+                     OffsetDateTime summarized_at, long vote_count, boolean voted) {}
+
+    record Decision(long id, String tag_name, String summary_text, OffsetDateTime decided_at) {}
+
+    record Ballot(List<Candidate> candidates, List<Decision> decisions) {}
+
     private final JdbcTemplate jdbc;
     private final VerticalService nodes;
     private final ProjectService projects;
@@ -47,8 +54,34 @@ class VoteService {
                 timestamp(rs, "decided_at"));
     }
 
+    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public Ballot ballot(long projectId, long userId) {
+        nodes.requireMember(projectId, userId);
+        var candidates = jdbc.query("""
+                SELECT t.id,t.name,s.id AS summary_id,s.summary_text,s.created_at,
+                  (SELECT count(*) FROM vote WHERE tag_summary_id=s.id) AS vote_count,
+                  EXISTS(SELECT 1 FROM vote WHERE tag_summary_id=s.id AND voter_id=?) AS voted
+                FROM tag t
+                LEFT JOIN LATERAL (
+                    SELECT id,summary_text,created_at FROM tag_summary WHERE tag_id=t.id ORDER BY id DESC LIMIT 1
+                ) s ON true
+                WHERE t.project_id=? ORDER BY t.name,t.id
+                """, (r, row) -> new Candidate(r.getLong("id"), r.getString("name"),
+                        r.getObject("summary_id", Long.class), r.getString("summary_text"),
+                        timestamp(r, "created_at"), r.getLong("vote_count"), r.getBoolean("voted")),
+                userId, projectId);
+        var decisions = jdbc.query("""
+                SELECT h.id,t.name,s.summary_text,h.decided_at
+                FROM project_history h LEFT JOIN tag_summary s ON s.id=h.tag_summary_id
+                LEFT JOIN tag t ON t.id=s.tag_id
+                WHERE h.project_id=? ORDER BY h.id DESC
+                """, (r, row) -> new Decision(r.getLong("id"), r.getString("name"),
+                        r.getString("summary_text"), timestamp(r, "decided_at")), projectId);
+        return new Ballot(candidates, decisions);
+    }
+
     @Transactional
-    public Vote cast(long projectId, long tagId, long userId) {
+    public Vote cast(long projectId, long tagId, Long expectedSummaryId, long userId) {
         projects.lockActive(projectId);
         nodes.requireEditor(projectId, userId);
         nodes.requireMember(projectId, userId);
@@ -63,6 +96,8 @@ class VoteService {
         if (summaries.isEmpty())
             throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Tag summary not found");
         long summary = summaries.getFirst();
+        if (expectedSummaryId != null && expectedSummaryId != summary)
+            throw new ApiException(HttpStatus.CONFLICT, "SUMMARY_CHANGED", "Choose the latest summary");
         if (jdbc.queryForObject(
                         "SELECT count(*) FROM vote WHERE tag_summary_id=? AND voter_id=?",
                         Long.class,

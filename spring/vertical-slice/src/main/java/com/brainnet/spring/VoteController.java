@@ -9,10 +9,16 @@ class VoteController {
     private final VoteService service;
     VoteController(VoteService service) { this.service = service; }
 
+    @GetMapping("/voting")
+    VoteService.Ballot ballot(@PathVariable long projectId, @RequestAttribute(JwtAuthFilter.USER_ID) long userId) {
+        return service.ballot(projectId, userId);
+    }
+
     @PostMapping("/tags/{tagId}/vote")
     VoteService.Vote cast(@PathVariable long projectId, @PathVariable long tagId,
+                          @RequestParam(value = "summary_id", required = false) Long summaryId,
                           @RequestAttribute(JwtAuthFilter.USER_ID) long userId) {
-        return service.cast(projectId, tagId, userId);
+        return service.cast(projectId, tagId, summaryId, userId);
     }
 
     @PostMapping("/votes/confirm")

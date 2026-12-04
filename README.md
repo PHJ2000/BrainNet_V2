@@ -170,6 +170,8 @@ NEXT_PUBLIC_API_BASE_URL=http://localhost:18000 npm run build
 
 노드 내용과 위치는 API를 통해 저장됩니다. 화면 하단에는 저장·동기화 상태가 표시됩니다. 수정 충돌이 발생했을 때는 최신 상태를 확인하고 보존된 입력을 다시 편집할 수 있습니다.
 
+프로젝트 설정에서 동료를 초대할 수 있습니다. 멤버 관리에서는 소유권을 넘기거나 참여 중인 프로젝트에서 나갈 수 있습니다. **의사결정** 탭에서 태그의 활성 아이디어를 발췌하고, 요약에 투표한 뒤 확정된 원문을 다시 읽을 수 있습니다. 노드의 **이력과 가지 지표 보기**에서는 현재 내용과 이전 버전을 비교하고, 선택한 내용을 새 버전으로 복원할 수 있습니다.
+
 ## API 및 개발 문서
 
 모든 REST API는 Spring이 처리한다. `/docs`와 `/openapi.json`은 더 이상 FastAPI 문서로 연결하지 않는다. 보호된 API에는 `Authorization: Bearer <token>`이 필요하다. 로그인은 `application/x-www-form-urlencoded` 형식의 `username`(이메일)과 `password`를 받는다.

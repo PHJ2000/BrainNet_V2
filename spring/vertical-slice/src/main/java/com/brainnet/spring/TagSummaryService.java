@@ -18,9 +18,11 @@ class TagSummaryService {
     private final ProjectService projects;
     private final TagService tags;
     private final ActivityService activity;
+    private final NodeOutboxService outbox;
 
-    TagSummaryService(JdbcTemplate jdbc, ProjectService projects, TagService tags, ActivityService activity) {
+    TagSummaryService(JdbcTemplate jdbc, ProjectService projects, TagService tags, ActivityService activity, NodeOutboxService outbox) {
         this.jdbc = jdbc; this.projects = projects; this.tags = tags; this.activity = activity;
+        this.outbox = outbox;
     }
 
     private Summary view(ResultSet rs, int row) throws SQLException {
@@ -63,6 +65,7 @@ class TagSummaryService {
         var summary = jdbc.queryForObject("INSERT INTO tag_summary(tag_id,summary_text,created_at) VALUES (?,?,now()) RETURNING *",
                 this::view, tagId, text);
         activity.append(projectId, userId, "SUMMARY_CREATE", java.util.Map.of("tag_id", tagId, "summary_id", summary.id()));
+        outbox.append(projectId, tagId, "summary.created", java.util.Map.of("summary_id", summary.id()));
         return summary;
     }
 }

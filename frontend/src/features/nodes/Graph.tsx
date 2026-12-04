@@ -23,6 +23,7 @@ import { useGraphEditing } from "./useGraphEditing";
 import { type NodeMeta, type Tag } from "./graphModel";
 export type { NodeMeta, Tag } from "./graphModel";
 import NodeEditor from "./NodeEditor";
+import NodeDetails from "./NodeDetails";
 import OperationPanel from "./OperationPanel";
 import GraphExplorer from "./GraphExplorer";
 import { useGraphView } from "./useGraphView";
@@ -49,6 +50,7 @@ interface CtxProps {
   onDelete: () => void;
   onCreate: () => void;
   onCollapse: () => void;
+  onDetails: () => void;
   onGenerate: () => void;
   onConvert: () => void;
   canConvert: boolean;
@@ -64,6 +66,7 @@ const NodeContextMenu = memo(function NodeContextMenu({
   onDelete,
   onCreate,
   onCollapse,
+  onDetails,
   onGenerate,
   onConvert,
   canConvert,
@@ -81,6 +84,7 @@ const NodeContextMenu = memo(function NodeContextMenu({
       <Item disabled={!canConvert} onClick={onConvert}>
         실행 항목으로 만들기
       </Item>
+      <Item onClick={onDetails}>이력과 가지 지표 보기</Item>
       <Item onClick={onCollapse}>가지 접기 / 펼치기</Item>
       <Item disabled={readOnly} onClick={onDelete}>
         가지 삭제…
@@ -130,8 +134,10 @@ export default function Graph({
   const [taskError, setTaskError] = useState("");
   const cyRef = useRef<HTMLDivElement>(null);
   const cyInstance = useRef<Core | null>(null);
+  const [detailsId, setDetailsId] = useState<string | null>(null);
   const data = useGraphData(projectId);
   const { nodes, nodesRef, tags, loaded, refreshNodes } = data;
+  const detailsNode = nodes.find((node) => node.id === detailsId);
   const [tagPopoverOpen, setTagPopoverOpen] = useState(false); // 태그 팝오버/모달
   const [highlightTag, setHighlightTag] = useState<string | null>(null); // 현재 하이라이팅할 태그 id
 
@@ -518,6 +524,15 @@ export default function Graph({
           초안 이어쓰기
         </button>
       )}
+      {detailsNode && (
+        <NodeDetails
+          projectId={projectId}
+          node={detailsNode}
+          readOnly={readOnly}
+          onClose={() => setDetailsId(null)}
+          refresh={() => refreshNodes(projectId)}
+        />
+      )}
       <NodeEditor editing={editing} />
       {actions.tagSave.state.kind !== "idle" && (
         <div
@@ -720,6 +735,7 @@ export default function Graph({
             taskPending.current = false;
           }
         }}
+        onDetails={() => setDetailsId(ctxNodeId)}
         readOnly={readOnly}
         aiEnabled={aiEnabled}
         onGenerate={() => {
