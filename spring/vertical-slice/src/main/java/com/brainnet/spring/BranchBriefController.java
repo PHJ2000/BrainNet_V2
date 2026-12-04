@@ -36,6 +36,15 @@ class BranchBriefController {
         return briefs.create(projectId, userId, body.id(), body.root_id());
     }
 
+    record Suggest(UUID id, List<Long> node_ids) {}
+
+    @PostMapping("/{id}/suggest")
+    WorkspaceViews.Proposal suggest(
+            @PathVariable long projectId, @PathVariable UUID id,
+            @RequestAttribute(JwtAuthFilter.USER_ID) long userId, @RequestBody Suggest body) {
+        return briefs.suggest(projectId, userId, id, body.id(), body.node_ids());
+    }
+
     record Save(Integer expected_version, String markdown) {}
 
     @PutMapping("/{id}")

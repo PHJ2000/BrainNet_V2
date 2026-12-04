@@ -288,6 +288,10 @@ class WorkspaceProposalService {
     }
 
     Proposal request(long pid, long uid, ProposalCreate command, boolean enqueue) {
+        return request(pid, uid, command, enqueue, () -> {});
+    }
+
+    Proposal request(long pid, long uid, ProposalCreate command, boolean enqueue, Runnable checkSources) {
         String id = command.id(), mode = command.mode(), instruction = command.instruction();
         var ids = command.node_ids();
         var created = new java.util.concurrent.atomic.AtomicBoolean();
@@ -300,6 +304,7 @@ class WorkspaceProposalService {
                                     repository.replay(
                                             "ai_proposal", id, pid, uid, "actor_id", hash);
                             if (old != null) return old;
+                            checkSources.run();
                             var policy = policy(pid, uid);
                             long used = policy.used(), limit = policy.daily_limit();
                             long queued =

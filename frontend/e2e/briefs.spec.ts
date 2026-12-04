@@ -100,8 +100,36 @@ test("draft cites only the selected branch and survives lost responses, concurre
   expect(generated).toContain("## 대상 사용자\n\n- 미정");
   expect(generated).not.toMatch(/채택 안 한 예산|선택 밖 내용/);
 
-  const edited = generated + "\n사용자가 적은 할 일\n";
-  await editor.fill(edited);
+  const kept = generated + "\n사용자가 적은 할 일\n";
+  await editor.fill(kept);
+  await page.getByText("AI 기획서 제안", { exact: true }).click();
+  await expect(
+    page.getByText(`#${root} 동네 도서관 탐방`, { exact: true }),
+  ).toBeVisible();
+  const misplaced = await request.post(`${path}/${id}/suggest`, {
+    headers,
+    data: { id: randomUUID(), node_ids: [findNode("선택 밖 내용").id] },
+  });
+  expect(misplaced.status()).toBe(422);
+  let canceledResponse = false;
+  await page.route(`**${path}/${id}/suggest`, async (route) => {
+    if (canceledResponse) return route.continue();
+    canceledResponse = true;
+    await route.abort("connectionreset");
+  });
+  await page
+    .getByRole("button", { name: "표시된 원문으로 AI 제안 요청" })
+    .click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "기획서를 처리하지 못했습니다" }),
+  ).toBeVisible();
+  await expect(editor).toHaveValue(kept);
+  await page.getByRole("button", { name: "AI 결과 다시 확인" }).click();
+  await page.getByRole("button", { name: "제안을 편집본에 붙이기" }).click();
+  const edited = await editor.inputValue();
+  expect(edited).toContain(kept);
+  expect(edited).toContain("## AI 제안 (검토 필요)");
+
   const save = page.getByRole("button", { name: "기획서 저장", exact: true });
   await save.click();
   await expect(save).toBeDisabled();
@@ -134,6 +162,11 @@ test("draft cites only the selected branch and survives lost responses, concurre
     },
   });
   expect(patch.ok()).toBeTruthy();
+  const staleSources = await request.post(`${path}/${id}/suggest`, {
+    headers,
+    data: { id: randomUUID(), node_ids: [root] },
+  });
+  expect(staleSources.status()).toBe(409);
   await page.reload();
   await page.getByRole("button", { name: "파일", exact: true }).click();
   await page.getByText("가지 기획서", { exact: true }).click();
@@ -175,4 +208,21 @@ test("draft cites only the selected branch and survives lost responses, concurre
   ).id;
   expect(second).not.toBe(id);
   expect((await (await request.get(path, { headers })).json()).length).toBe(2);
+  const cases = [
+    ["좋아하는 책\n<script>untrusted</script>", "좋아하는 책"],
+    ["장소 지도 만들기 😀", "장소 지도 만들기 😀"],
+    ["선택 밖 내용", "선택 밖 내용"],
+    ["", "- 미정"],
+    ["채택 안 한 예산 10만원", "- 미정"],
+  ];
+  for (const [source, goal] of cases) {
+    const response = await request.post(path, {
+      headers,
+      data: { root_id: findNode(source).id, id: randomUUID() },
+    });
+    expect(response.ok()).toBeTruthy();
+    const { markdown } = await response.json();
+    expect(markdown.split("## 대상 사용자")[0]).toContain(goal);
+    expect(markdown).not.toContain("채택 안 한 예산 10만원");
+  }
 });

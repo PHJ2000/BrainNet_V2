@@ -39,9 +39,11 @@ export default function ProjectFiles({
   projectId,
   nodes,
   readOnly,
+  aiEnabled,
 }: {
   projectId: number;
   readOnly: boolean;
+  aiEnabled: boolean;
   nodes: { id: string; label: string }[];
 }) {
   const [open, setOpen] = useState(false);
@@ -121,7 +123,12 @@ export default function ProjectFiles({
         >
           Markdown 저장
         </button>
-        <BranchBriefs projectId={projectId} root={root} readOnly={readOnly} />
+        <BranchBriefs
+          projectId={projectId}
+          root={root}
+          readOnly={readOnly}
+          aiEnabled={aiEnabled}
+        />
         <div className="my-4 border-t pt-3">
           <p className="mb-2 text-sm">
             JSON은 프로젝트 전체와 모든 노드 상태를 저장해요.{" "}

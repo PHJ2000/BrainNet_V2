@@ -20,15 +20,20 @@ class BranchBriefService {
     private static final String COLUMNS = "id,root_id,source_hash,markdown,version,updated_at";
     private final ProjectAccessService access;
     private final WorkspaceRepository repo;
+    private final WorkspaceProposalService proposals;
 
-    BranchBriefService(ProjectAccessService access, WorkspaceRepository repo) {
+    BranchBriefService(ProjectAccessService access, WorkspaceRepository repo, WorkspaceProposalService proposals) {
         this.access = access;
         this.repo = repo;
+        this.proposals = proposals;
     }
 
     record Entry(UUID id, long root_id, OffsetDateTime updated_at) {}
 
-    record Brief(UUID id, long root_id, String markdown, int version, boolean source_changed) {}
+    record AiSource(long id, String content) {}
+
+    record Brief(UUID id, long root_id, String markdown, int version, boolean source_changed,
+                 List<AiSource> ai_sources) {}
 
     private record Saved(UUID id, long rootId, String sourceHash, String markdown, int version) {}
 
@@ -72,7 +77,7 @@ class BranchBriefService {
                 repo.hash(sources), markdown);
         if (created.isEmpty()) return replay(projectId, rootId, requireSaved(projectId, userId, id));
         var row = created.getFirst();
-        return new Brief(row.id(), row.rootId(), row.markdown(), row.version(), false);
+        return new Brief(row.id(), row.rootId(), row.markdown(), row.version(), false, aiSources(sources));
     }
 
     @Transactional
@@ -114,8 +119,33 @@ class BranchBriefService {
 
     private Brief view(long projectId, Saved row) {
         var current = sources(projectId, row.rootId());
+        boolean changed = !row.sourceHash().equals(repo.hash(current));
         return new Brief(row.id(), row.rootId(), row.markdown(), row.version(),
-                !row.sourceHash().equals(repo.hash(current)));
+                changed, changed ? List.of() : aiSources(current));
+    }
+
+    WorkspaceViews.Proposal suggest(long projectId, long userId, UUID briefId, UUID requestId, List<Long> ids) {
+        if (requestId == null || ids == null || ids.isEmpty() || ids.size() > 8
+                || ids.stream().anyMatch(item -> item == null || item < 1)) {
+            throw fail(422, "INVALID_BRIEF", "Select valid source nodes");
+        }
+        access.editor(projectId, userId);
+        var saved = requireSaved(projectId, userId, briefId);
+        var command = new WorkspaceCommands.ProposalCreate(requestId.toString(), "SUMMARY",
+                "기획서의 목표, 기능 후보, 확인할 할 일을 제안하세요. 사실은 주어진 노드만 인용하고, 대상 사용자·일정·예산을 알 수 없으면 미정으로 남기세요.",
+                List.copyOf(ids));
+        return proposals.request(projectId, userId, command, false, () -> {
+            var current = sources(projectId, saved.rootId());
+            if (!saved.sourceHash().equals(repo.hash(current)))
+                throw fail(409, "BRIEF_SOURCE_CHANGED", "The branch changed");
+            if (!aiSources(current).stream().map(AiSource::id).toList().equals(ids))
+                throw fail(422, "INVALID_BRIEF", "Source nodes do not match the saved branch");
+        });
+    }
+
+    private static List<AiSource> aiSources(List<Source> nodes) {
+        return nodes.stream().filter(BranchBriefService::hasContent).limit(8)
+                .map(node -> new AiSource(node.id(), node.content())).toList();
     }
 
     private List<Source> sources(long projectId, long rootId) {

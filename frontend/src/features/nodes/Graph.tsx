@@ -556,7 +556,13 @@ export default function Graph({
         loaded={loaded}
         onFocus={() => undefined}
       />
-      <ProjectFiles key={projectId} projectId={projectId} nodes={nodes} readOnly={readOnly} />
+      <ProjectFiles
+        key={projectId}
+        projectId={projectId}
+        nodes={nodes}
+        readOnly={readOnly}
+        aiEnabled={aiEnabled}
+      />
       <OperationPanel
         readOnly={readOnly}
         key={`${projectId}:${deleteId ?? ""}`}
