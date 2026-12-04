@@ -77,6 +77,27 @@ class WorkspaceTaskService {
         return insert(pid, uid, id, fields, hash.current(), null);
     }
 
+    @Transactional
+    public Task convertNode(long projectId, long userId, long nodeId) {
+        access.lock(projectId, userId, true);
+        var node = repository.one(
+                "SELECT content FROM node WHERE project_id=? AND id=? AND state='ACTIVE'",
+                projectId, nodeId);
+        if (node == null) throw fail(404, "NODE_NOT_FOUND", "Active source node not found");
+        var current = repository.one(
+                "SELECT * FROM work_item WHERE project_id=? AND node_id=? ORDER BY created_at,id LIMIT 1",
+                projectId, nodeId);
+        if (current != null) return repository.view(current, Task.class);
+
+        String title = str(node.get("content")).lines().map(String::strip)
+                .filter(line -> !line.isBlank()).findFirst().orElse("아이디어 #" + nodeId);
+        if (title.codePointCount(0, title.length()) > 120)
+            title = title.substring(0, title.offsetByCodePoints(0, 120));
+        String id = UUID.randomUUID().toString();
+        var fields = new TaskFields(title, "", "TODO", "MEDIUM", null, null, nodeId, List.of(), null);
+        return insert(projectId, userId, id, fields, repository.taskRequestHash(id, fields).current(), null);
+    }
+
     void dependencies(String id, String status, Set<String> batch) {
         String sql =
                 status.equals("DONE")

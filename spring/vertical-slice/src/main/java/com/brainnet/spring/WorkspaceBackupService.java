@@ -843,6 +843,13 @@ class WorkspaceBackupService {
         return repository.encode(backup);
     }
 
+    List<Map<String, Object>> linkedTaskStatuses(long projectId) {
+        return repository.rows(
+                "SELECT node_id,status FROM work_item WHERE project_id=? AND node_id IS NOT NULL"
+                        + " ORDER BY status,id",
+                projectId);
+    }
+
     List<Map<String, Object>> orderedNodes(long projectId) {
         return ordered(
                 repository.rows(

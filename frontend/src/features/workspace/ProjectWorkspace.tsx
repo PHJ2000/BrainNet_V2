@@ -145,7 +145,7 @@ export default function ProjectWorkspace({ project }: { project: Project }) {
   const params = useSearchParams();
   return (
     <WorkspaceContent
-      key={`${project.id}:${params.get("view")}:${params.get("task")}:${params.get("thread")}`}
+      key={`${project.id}:${params.get("view")}:${params.get("task")}:${params.get("thread")}:${params.get("node")}`}
       project={project}
     />
   );
@@ -210,6 +210,7 @@ function WorkspaceContent({ project }: { project: Project }) {
             projectId={projectId}
             readOnly={readOnly}
             aiEnabled={project.ai_enabled}
+            initialNode={params.get("node")}
           />
         ) : (
           <LiveWorkspace projectId={projectId}>

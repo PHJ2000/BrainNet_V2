@@ -9,6 +9,8 @@ import {
   useState,
   memo,
 } from "react";
+import { useRouter } from "next/navigation";
+import { apiClient } from "@/lib/apiClient";
 import cytoscape, {
   Core,
   ElementDefinition,
@@ -33,6 +35,7 @@ export interface GraphProps {
   projectId: number;
   readOnly?: boolean;
   aiEnabled?: boolean;
+  initialNode?: string | null;
 }
 
 /* ──────────── Context-menu 컴포넌트 ─────────── */
@@ -47,6 +50,8 @@ interface CtxProps {
   onCreate: () => void;
   onCollapse: () => void;
   onGenerate: () => void;
+  onConvert: () => void;
+  canConvert: boolean;
   readOnly: boolean;
   aiEnabled: boolean;
 }
@@ -60,6 +65,8 @@ const NodeContextMenu = memo(function NodeContextMenu({
   onCreate,
   onCollapse,
   onGenerate,
+  onConvert,
+  canConvert,
   readOnly,
   aiEnabled,
 }: CtxProps) {
@@ -70,6 +77,9 @@ const NodeContextMenu = memo(function NodeContextMenu({
       </Item>
       <Item disabled={readOnly || !aiEnabled} onClick={onGenerate}>
         AI 아이디어 생성
+      </Item>
+      <Item disabled={!canConvert} onClick={onConvert}>
+        실행 항목으로 만들기
       </Item>
       <Item onClick={onCollapse}>가지 접기 / 펼치기</Item>
       <Item disabled={readOnly} onClick={onDelete}>
@@ -113,7 +123,11 @@ export default function Graph({
   projectId,
   readOnly = false,
   aiEnabled = false,
+  initialNode = null,
 }: GraphProps) {
+  const router = useRouter();
+  const taskPending = useRef(false);
+  const [taskError, setTaskError] = useState("");
   const cyRef = useRef<HTMLDivElement>(null);
   const cyInstance = useRef<Core | null>(null);
   const data = useGraphData(projectId);
@@ -123,7 +137,7 @@ export default function Graph({
 
   /* ----- 상태 ----- */
   const tagIds = useMemo(() => tags.map((t) => t.id), [tags]);
-  const explorer = useGraphView(projectId, nodes, tagIds, loaded);
+  const explorer = useGraphView(projectId, nodes, tagIds, loaded, initialNode);
   const view = explorer.view;
   const visibleRef = useRef(view.visible);
   const canvasSnapshot = useRef(new Map<string, NodeMeta>());
@@ -666,7 +680,40 @@ export default function Graph({
         </div>
       )}
 
+      {taskError && (
+        <p
+          role="alert"
+          className="absolute bottom-32 right-4 z-40 rounded border bg-white p-3 text-sm"
+        >
+          {taskError}
+        </p>
+      )}
       <NodeContextMenu
+        canConvert={
+          !readOnly &&
+          nodes.some(
+            (node) => node.id === ctxNodeId && node.status === "ACTIVE",
+          )
+        }
+        onConvert={async () => {
+          if (!ctxNodeId || readOnly || taskPending.current) return;
+          taskPending.current = true;
+          setTaskError("");
+          try {
+            const { data } = await apiClient.post<{ id: string }>(
+              `/projects/${projectId}/nodes/${ctxNodeId}/task`,
+            );
+            router.push(
+              `/dashboard/projects/${projectId}?view=tasks&task=${data.id}`,
+            );
+          } catch {
+            setTaskError(
+              "실행 항목을 열 수 없습니다. 노드 상태와 접근 권한을 확인하세요.",
+            );
+          } finally {
+            taskPending.current = false;
+          }
+        }}
         readOnly={readOnly}
         aiEnabled={aiEnabled}
         onGenerate={() => {

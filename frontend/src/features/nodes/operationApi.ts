@@ -95,6 +95,8 @@ export function operationError(error: unknown): string {
   if (!axios.isAxiosError(error))
     return "작업을 완료하지 못했어요. 다시 시도해 주세요.";
   const code = error.response?.data?.code;
+  if (code === "NODE_HAS_TASKS")
+    return "연결된 실행 과제가 있어요. 실행 보드에서 과제의 연결을 해제한 뒤 가지를 삭제하세요.";
   if (code === "OPERATION_EXPIRED")
     return "30일 보존 기간이 지나 복구할 수 없어요.";
   if (code === "OPERATION_FORBIDDEN") return "자신의 작업만 되돌릴 수 있어요.";

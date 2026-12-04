@@ -8,11 +8,12 @@ export function useGraphView<T extends ViewNode>(
   nodes: T[],
   tagIds: string[],
   loaded = false,
+  initialNode: string | null = null,
 ) {
   const [input, setInput] = useState("");
   const [query, setQuery] = useState("");
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
-  const [focus, setFocus] = useState<string | null>(null);
+  const [focus, setFocus] = useState<string | null>(initialNode);
   const [saved, setSaved] = useState<{
     key: string;
     collapsed: string[];
@@ -32,7 +33,7 @@ export function useGraphView<T extends ViewNode>(
       }
       if (!cancelled) {
         setSaved({ key, collapsed });
-        setFocus(null);
+        setFocus(initialNode);
         setInput("");
         setQuery("");
         setSelectedTags([]);
@@ -49,7 +50,7 @@ export function useGraphView<T extends ViewNode>(
       cancelled = true;
       window.removeEventListener("storage", accountChanged);
     };
-  }, [projectId]);
+  }, [projectId, initialNode]);
   const tags = useMemo(
     () => selectedTags.filter((id) => tagIds.includes(id)),
     [selectedTags, tagIds],
