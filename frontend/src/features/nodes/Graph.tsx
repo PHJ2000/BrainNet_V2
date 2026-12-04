@@ -556,7 +556,7 @@ export default function Graph({
         loaded={loaded}
         onFocus={() => undefined}
       />
-      <ProjectFiles projectId={projectId} nodes={nodes} />
+      <ProjectFiles key={projectId} projectId={projectId} nodes={nodes} readOnly={readOnly} />
       <OperationPanel
         readOnly={readOnly}
         key={`${projectId}:${deleteId ?? ""}`}
@@ -636,7 +636,7 @@ export default function Graph({
             : "표시할 노드가 없습니다"
         }
       >
-        SAVE
+        이미지 내보내기
       </button>
 
       {/* 태그 리스트 팝오버 */}
