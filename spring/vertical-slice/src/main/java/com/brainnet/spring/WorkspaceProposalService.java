@@ -33,8 +33,11 @@ class WorkspaceProposalService {
     final TransactionTemplate tx;
     final String url, key, model;
     final int timeout;
+    final int inputLimit;
     final boolean enabled;
     final HttpClient http;
+    private final ConcurrentMap<String, CompletableFuture<HttpResponse<String>>> providerRequests =
+            new ConcurrentHashMap<>();
     final ScheduledExecutorService worker =
             Executors.newSingleThreadScheduledExecutor(
                     Thread.ofPlatform().daemon().name("proposal-claim").factory());
@@ -52,6 +55,7 @@ class WorkspaceProposalService {
             @Value("${OPENAI_API_KEY:}") String key,
             @Value("${OPENAI_MODEL:gpt-3.5-turbo}") String model,
             @Value("${OPENAI_TIMEOUT_SECONDS:30}") int timeout,
+            @Value("${OPENAI_INPUT_LIMIT:2147483647}") int inputLimit,
             @Value("${AI_QUEUE_ENABLED:true}") boolean enabled) {
         this.access = access;
         this.activity = activity;
@@ -65,6 +69,7 @@ class WorkspaceProposalService {
         this.model = model;
         this.timeout = Math.max(1, Math.min(45, timeout));
         this.enabled = enabled;
+        this.inputLimit = Math.max(1, inputLimit);
         this.http =
                 HttpClient.newBuilder()
                         .version(HttpClient.Version.HTTP_1_1)
@@ -80,6 +85,7 @@ class WorkspaceProposalService {
     @PreDestroy
     public void stop() {
         worker.shutdownNow();
+        providerRequests.values().forEach(request -> request.cancel(true));
     }
 
     WorkerHealth health() {
@@ -223,7 +229,7 @@ class WorkspaceProposalService {
                             .header("Content-Type", "application/json")
                             .POST(HttpRequest.BodyPublishers.ofString(repository.encode(payload)))
                             .build();
-            var response = http.send(request, HttpResponse.BodyHandlers.ofString());
+            var response = callProvider(row, request);
             if (response.statusCode() != 200)
                 throw fail(502, "AI_PROVIDER_UNAVAILABLE", "Provider failed");
             var content =
@@ -237,7 +243,7 @@ class WorkspaceProposalService {
             if (!content.isString())
                 throw fail(502, "AI_PROVIDER_UNAVAILABLE", "Invalid provider output");
             answer = text(Map.of("output", content.asText()), "output", 1, 12000, null);
-        } catch (java.net.http.HttpTimeoutException e) {
+        } catch (java.net.http.HttpTimeoutException | TimeoutException e) {
             error = "AI_PROVIDER_TIMEOUT";
         } catch (ApiExceptionHandler.ApiException e) {
             error = e.code;
@@ -285,6 +291,27 @@ class WorkspaceProposalService {
                                 "proposal.finished",
                                 row.get("id"));
                 });
+    }
+
+    private HttpResponse<String> callProvider(Map<String, Object> row, HttpRequest request)
+            throws Exception {
+        String id = str(row.get("id"));
+        var future = http.sendAsync(request, HttpResponse.BodyHandlers.ofString());
+        providerRequests.put(id, future);
+        try {
+            var live = repository.one(
+                    "SELECT id FROM ai_proposal WHERE id=? AND status='RUNNING' AND lease_token=?",
+                    id, row.get("lease_token"));
+            if (live == null) future.cancel(true);
+            return future.get(timeout, TimeUnit.SECONDS);
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof java.net.http.HttpTimeoutException timeoutFailure)
+                throw timeoutFailure;
+            throw e;
+        } finally {
+            providerRequests.remove(id, future);
+            if (!future.isDone()) future.cancel(true);
+        }
     }
 
     Proposal request(long pid, long uid, ProposalCreate command, boolean enqueue) {
@@ -344,7 +371,7 @@ class WorkspaceProposalService {
                                                 .codePointCount(
                                                         0, str(source.get("content")).length());
                                 size += len;
-                                if (len > 4000 || size > policy.input_limit())
+                                if (len > 4000 || size > Math.min(inputLimit, policy.input_limit()))
                                     throw fail(
                                             422,
                                             "AI_SOURCE_TOO_LARGE",
@@ -415,7 +442,7 @@ class WorkspaceProposalService {
     }
 
     Proposal cancel(long pid, long uid, String id) {
-        return tx.execute(
+        Proposal result = tx.execute(
                 status -> {
                     var p = access.lock(pid, uid, true);
                     var r = repository.item("ai_proposal", pid, uuid(id));
@@ -433,6 +460,11 @@ class WorkspaceProposalService {
                     activity.recordWorkspace(pid, uid, "proposal.canceled", id);
                     return repository.view(repository.item("ai_proposal", pid, id), Proposal.class);
                 });
+        if (result != null && "CANCELED".equals(result.status())) {
+            var pending = providerRequests.get(result.id());
+            if (pending != null) pending.cancel(true);
+        }
+        return result;
     }
 
     Task accept(long pid, long uid, String id, ProposalAccept command) {

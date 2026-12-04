@@ -33,7 +33,7 @@ Docker와 Docker Compose v2 이상이 필요합니다. 두 앱 구성 모두 프
 
 | 구성 | 용도 | 앱 / API | AI 설정 |
 | --- | --- | --- | --- |
-| `deploy/local-app.compose.yml` | 평소 로컬 사용, production 프론트 빌드, 전용 DB 영속 볼륨 | `3000` / `18000` | 빈 키로 고정 |
+| `deploy/local-app.compose.yml` | 평소 로컬 사용, production 프론트 빌드, 전용 DB 영속 볼륨 | `3000` / `18000` | 기본 꺼짐, Ollama는 별도 옵션 |
 | 루트 `docker-compose.yml` | 개발 서버, 소스 변경 반영, 실제 AI 연결 | `3000` / `8000` | `.env`의 키 사용 |
 | `deploy/spring-workspace.compose.yml` | Spring 작업 공간·브라우저·실시간 검증 | `18180` / 같은 주소 | 로컬 모의 provider |
 
@@ -91,7 +91,7 @@ docker compose -p brainnet-local --env-file .env.local \
 - DB 데이터: `brainnet-local_local-db` 볼륨에 보존됩니다.
 - `.env.local`은 DB 비밀번호와 JWT 비밀값을 담고 있으므로 볼륨과 함께 보관합니다. Git에는 포함되지 않습니다.
 
-**이 구성은 AI API 키를 빈 값으로 고정합니다.** `.env.local`에 키만 추가해도 활성화되지 않습니다. 키가 없으면 AI 추천 자리는 직접 입력할 수 있는 `?` 노드로 대체됩니다. 실제 AI를 연결하려면 아래 개발 구성을 사용합니다.
+평소 로컬 구성에서는 수동으로 아이디어를 작성합니다. 내 PC의 모델을 사용하려면 [Ollama 실행과 검증 안내](docs/local-ai.md)의 선택 구성을 추가합니다. 외부 API는 아래 개발 구성에서 별도로 설정합니다.
 
 ### 2. 개발 및 실제 AI 연결
 
