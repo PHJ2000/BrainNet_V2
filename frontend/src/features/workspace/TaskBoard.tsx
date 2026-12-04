@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { v4 as uuid } from "uuid";
@@ -232,7 +233,9 @@ export function TaskEditor({
           />
           {value.node_id && (
             <p className="text-xs text-slate-500">
-              연결된 아이디어 #{value.node_id}{" "}
+              <Link href={`/dashboard/projects/${projectId}?view=graph&node=${value.node_id}`} className="underline">
+                원본 아이디어 #{value.node_id} 보기
+              </Link>{" "}
               <button
                 type="button"
                 className="ml-2 underline"

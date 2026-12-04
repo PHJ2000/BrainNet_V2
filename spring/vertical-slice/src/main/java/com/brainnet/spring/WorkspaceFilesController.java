@@ -115,8 +115,8 @@ class WorkspaceFilesController {
         var byRef = WorkspaceBackupService.indexed(nodes, false);
         String rootRef = null;
         // Export traversal maps database IDs in the same deterministic order as the snapshot.
+        var raw = files.orderedNodes(pid);
         if (root != null) {
-            var raw = files.orderedNodes(pid);
             for (int i = 0; i < raw.size(); i++)
                 if (number(raw.get(i).get("id")) == root) rootRef = "n" + (i + 1);
             if (rootRef == null) throw fail(404, "NODE_NOT_FOUND", "Selected branch not found");
@@ -144,6 +144,14 @@ class WorkspaceFilesController {
         for (var l : WorkspaceBackupService.list(g, "node_tags", 50000))
             attached.computeIfAbsent(str(l.get("node_ref")), k -> new ArrayList<>())
                     .add(str(tags.get(l.get("tag_ref")).get("name")));
+        var refsById = new HashMap<Long, String>();
+        for (int i = 0; i < raw.size(); i++) refsById.put(number(raw.get(i).get("id")), "n" + (i + 1));
+        var tasks = new HashMap<String, List<String>>();
+        for (var task : files.linkedTaskStatuses(pid)) {
+            String ref = refsById.get(number(task.get("node_id")));
+            if (included.contains(ref))
+                tasks.computeIfAbsent(ref, ignored -> new ArrayList<>()).add(str(task.get("status")));
+        }
         var p = WorkspaceInput.map(g.get("project"));
         var out =
                 new StringBuilder(
@@ -185,6 +193,8 @@ class WorkspaceFilesController {
                                             .map(WorkspaceFilesController::escape)
                                             .toList()))
                     .append("\n\n");
+            if (tasks.containsKey(ref))
+                out.append(indent).append("실행 과제 상태: ").append(String.join(", ", tasks.get(ref))).append("\n\n");
             if (included.contains(ref)) out.append(fence(str(n.get("content")), indent));
         }
         if (included.isEmpty()) out.append("내보내기 조건에 맞는 노드가 없습니다.\n");

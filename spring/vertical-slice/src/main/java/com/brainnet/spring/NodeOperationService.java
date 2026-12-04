@@ -288,6 +288,16 @@ class NodeOperationService {
         return repository.view(out, OperationPreview.class);
     }
 
+    private void requireNoLinkedTasks(long projectId, Collection<Long> nodeIds) {
+        var params = new ArrayList<>(nodeIds);
+        params.addFirst(projectId);
+        if (repository.one(
+                "SELECT id FROM work_item WHERE project_id=? AND node_id IN ("
+                        + String.join(",", Collections.nCopies(nodeIds.size(), "?")) + ") LIMIT 1",
+                params.toArray()) != null)
+            throw fail(409, "NODE_HAS_TASKS", "Unlink execution tasks before deleting a source node");
+    }
+
     @Transactional
     public DeletePreview deletePreview(long pid, long uid, long node) {
         access.lock(pid, uid, false);
@@ -328,6 +338,7 @@ class NodeOperationService {
                 nodes.stream()
                         .map(n -> number(n.get("id")))
                         .collect(java.util.stream.Collectors.toSet());
+        requireNoLinkedTasks(pid, ids);
         var parents = new TreeMap<String, Object>();
         for (var n : nodes)
             if (n.get("parent_id") != null && !ids.contains(number(n.get("parent_id")))) {
@@ -405,9 +416,10 @@ class NodeOperationService {
                     pid,
                     node);
             history.snapshot(node, uid);
-        } else if (kind.equals("create"))
+        } else if (kind.equals("create")) {
+            requireNoLinkedTasks(pid, List.of(node));
             repository.db.update("DELETE FROM node WHERE project_id=? AND id=?", pid, node);
-        else {
+        } else {
             var nodes = new ArrayList<>(objects(before.get("nodes"), 5000));
             // Legacy clients can edit depth independently of the parent relation.
             // Restore actual parents first instead of trusting the display depth.

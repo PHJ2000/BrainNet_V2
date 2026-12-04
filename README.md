@@ -181,6 +181,7 @@ NEXT_PUBLIC_API_BASE_URL=http://localhost:18000 npm run build
 | 프로젝트 | `/projects`, `/projects/{project_id}` |
 | 초대·참여 | `POST /projects/{project_id}/invite?email=...`, `POST /projects/join` (JSON token) |
 | 노드 | `/projects/{project_id}/nodes`, `/projects/{project_id}/nodes/{node_id}` |
+| 아이디어 실행 과제 | `POST /projects/{p}/nodes/{n}/task`로 기존 연결 과제를 열거나 기본 과제를 생성 |
 | 노드 활성화 | `POST /projects/{project_id}/nodes/{node_id}/activate`, `/deactivate` |
 | 태그 | `/projects/{project_id}/tags` |
 | 태그 요약 | `POST/GET /projects/{project_id}/tags/{tag_id}/summary`, `GET /projects/{project_id}/tags/{tag_id}/summaries` |
@@ -190,6 +191,8 @@ NEXT_PUBLIC_API_BASE_URL=http://localhost:18000 npm run build
 | 멤버 관리 | `GET /projects/{p}/members`, `PATCH/DELETE /projects/{p}/members/{user_id}`, `DELETE /projects/{p}/members/me` |
 | 실시간 이벤트 | `WS /projects/{project_id}/ws?token=...` |
 | 상태 확인 | `GET /health`, `GET /health/events`, `GET /metrics` |
+
+마인드맵에서 확정한 노드의 메뉴에서 **실행 항목으로 만들기**를 선택하면 기존 연결 과제를 열거나 할 일 상태의 과제를 만듭니다. 실행 보드에서 상태와 날짜를 수정하고 **원본 아이디어 보기**로 맵의 해당 노드에 돌아갈 수 있습니다. 연결된 과제를 보존하려면 가지 삭제 전에 각 과제에서 연결을 해제하세요. Markdown은 내보낸 노드의 연결 과제 상태를 표시하고, 작업 공간 JSON은 마감일과 연결 관계를 함께 보존합니다.
 
 노드 생성 재시도에는 같은 `Idempotency-Key`를 사용하고, 수정에는 `expected_version`을 전달합니다. 상세 동작과 오류 응답은 [노드 요청·이벤트 계약](docs/migration/node-request-and-event-contract.md)을 참고합니다.
 

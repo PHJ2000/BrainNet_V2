@@ -43,6 +43,14 @@ class WorkspaceController {
         return tasks.create(pid, uid, b);
     }
 
+    @PostMapping("/projects/{pid}/nodes/{nodeId}/task")
+    Task convertNode(
+            @PathVariable long pid,
+            @PathVariable long nodeId,
+            @RequestAttribute(JwtAuthFilter.USER_ID) long uid) {
+        return tasks.convertNode(pid, uid, nodeId);
+    }
+
     @PutMapping("/projects/{pid}/tasks/{id}")
     Task update(
             @PathVariable long pid,
