@@ -17,5 +17,5 @@ if (-not $NoBuild) { $composeArgs += '--build' }
 docker @composeArgs
 if ($LASTEXITCODE -ne 0) { throw 'Local startup failed. Check Docker and whether ports 3000/18000 are available.' }
 Write-Output 'BrainNet: http://localhost:3000'
-Write-Output 'API docs: http://localhost:18000/docs'
-Write-Output 'Local data is retained in brainnet-local_local-db. This profile has no AI API key.'
+Write-Output 'API: http://localhost:18000'
+Write-Output 'Local data is retained in brainnet-local_local-db. Optional local AI setup uses deploy/local-ai.compose.yml.'

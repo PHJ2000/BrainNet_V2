@@ -121,7 +121,7 @@ export function workspaceError(error: unknown): string {
       "원본 노드가 변경되거나 삭제되었습니다. 현재 내용으로 새 제안을 요청해 주세요.",
     AI_PROJECT_LIMIT:
       "프로젝트의 24시간 요청 한도 또는 대기열 한도에 도달했습니다. 사용량 설정을 확인해 주세요.",
-    AI_SOURCE_TOO_LARGE: "노드당 4,000자, 전체 16,000자 이하로 선택해 주세요.",
+    AI_SOURCE_TOO_LARGE: "선택 범위가 설정된 입력 한도를 넘었습니다. 노드 수나 원문 길이를 줄여 주세요.",
     REQUEST_ID_REUSED:
       "이미 처리된 요청과 입력이 다릅니다. 목록을 새로고침해 결과를 확인해 주세요.",
     INVALID_ASSIGNEE: "담당자는 현재 프로젝트의 소유자 또는 편집자여야 합니다.",

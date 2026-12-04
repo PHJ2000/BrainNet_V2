@@ -21,12 +21,15 @@ class NodeProviderService {
     private final String aiKey;
     private final String aiModel;
     private final long aiTimeoutSeconds;
+    private final int inputLimit;
     NodeProviderService(ObjectMapper mapper,
             @Value("${OPENAI_API_URL:https://api.openai.com/v1/chat/completions}") String aiUrl,
             @Value("${OPENAI_API_KEY:}") String aiKey,
             @Value("${OPENAI_MODEL:gpt-3.5-turbo}") String aiModel,
+            @Value("${OPENAI_INPUT_LIMIT:2147483647}") int inputLimit,
             @Value("${OPENAI_TIMEOUT_SECONDS:30}") long aiTimeoutSeconds) {
         this.mapper=mapper; this.aiUrl=aiUrl; this.aiKey=aiKey; this.aiModel=aiModel;
+        this.inputLimit = Math.max(1, inputLimit);
         this.aiTimeoutSeconds=Math.max(1,aiTimeoutSeconds);
         this.aiHttp=HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(Duration.ofSeconds(this.aiTimeoutSeconds)).build();
@@ -35,6 +38,10 @@ class NodeProviderService {
         if (aiKey == null || aiKey.isBlank()) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "AI_PROVIDER_NOT_CONFIGURED",
                     "AI provider is not configured");
+        }
+        if (prompt.codePointCount(0, prompt.length()) > inputLimit) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "AI_SOURCE_TOO_LARGE",
+                    "Selected input exceeds limit");
         }
         try {
             Map<String, Object> payload = new LinkedHashMap<>();
