@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/apiClient";
 import ProjectDialog from "./ProjectDialog";
 import { projectError } from "./projectError";
@@ -22,6 +23,16 @@ export default function ProjectMembers({
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const [remove, setRemove] = useState<number | null>(null);
+  const [transfer, setTransfer] = useState<Member | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const client = useQueryClient();
+  const router = useRouter();
+  const refreshProjects = async () => {
+    await Promise.all([
+      client.invalidateQueries({ queryKey: ["project", Number(projectId)] }),
+      client.invalidateQueries({ queryKey: ["projects"] }),
+    ]);
+  };
   const query = useQuery({
     queryKey: ["members", projectId],
     enabled: open,
@@ -50,6 +61,8 @@ export default function ProjectMembers({
     try {
       await action();
       setRemove(null);
+      setTransfer(null);
+      setLeaving(false);
       await query.refetch();
     } catch (e) {
       setError(projectError(e));
@@ -113,6 +126,14 @@ export default function ProjectMembers({
                     >
                       내보내기
                     </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      className="text-sm underline"
+                      onClick={() => setTransfer(member)}
+                    >
+                      소유권 이전
+                    </button>
                     {remove === member.user_id && (
                       <button
                         disabled={busy}
@@ -141,6 +162,82 @@ export default function ProjectMembers({
               </li>
             ))}
           </ul>
+          {transfer && (
+            <section
+              aria-label="소유권 이전 확인"
+              className="mt-3 rounded border p-3 text-sm"
+            >
+              <p>
+                {transfer.email} 님에게 소유권을 넘기면 내 권한은 편집자로
+                바뀝니다.
+              </p>
+              <button
+                className="mr-3 mt-2 underline"
+                disabled={busy}
+                onClick={() =>
+                  void run(async () => {
+                    await apiClient.patch(
+                      `/projects/${projectId}/members/${transfer.user_id}`,
+                      { role: "OWNER" },
+                    );
+                    setOpen(false);
+                    await refreshProjects();
+                  })
+                }
+              >
+                소유권 이전 확인
+              </button>
+              <button
+                className="underline"
+                disabled={busy}
+                onClick={() => setTransfer(null)}
+              >
+                취소
+              </button>
+            </section>
+          )}
+          {!canManage && (
+            <section className="mt-4 text-sm">
+              {leaving ? (
+                <>
+                  <p>
+                    나가면 초대를 다시 받기 전까지 이 프로젝트를 열 수 없습니다.
+                  </p>
+                  <button
+                    className="mr-3 mt-2 text-red-700 underline"
+                    disabled={busy}
+                    onClick={() =>
+                      void run(async () => {
+                        await apiClient.delete(
+                          `/projects/${projectId}/members/me`,
+                        );
+                        setOpen(false);
+                        await refreshProjects();
+                        router.replace("/dashboard");
+                      })
+                    }
+                  >
+                    프로젝트 나가기 확인
+                  </button>
+                  <button
+                    className="underline"
+                    disabled={busy}
+                    onClick={() => setLeaving(false)}
+                  >
+                    취소
+                  </button>
+                </>
+              ) : (
+                <button
+                  className="text-red-700 underline"
+                  disabled={busy}
+                  onClick={() => setLeaving(true)}
+                >
+                  프로젝트 나가기
+                </button>
+              )}
+            </section>
+          )}
           {canManage && (
             <section className="mt-5 space-y-3">
               <h3 className="font-semibold">대기 중인 초대</h3>

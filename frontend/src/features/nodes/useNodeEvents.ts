@@ -81,6 +81,9 @@ export function useNodeEvents(
               "node.updated",
               "node.deleted",
               "tags.updated",
+              "summary.created",
+              "vote:cast",
+              "vote:confirmed",
               "resync.required",
             ].includes(message.type)
           )

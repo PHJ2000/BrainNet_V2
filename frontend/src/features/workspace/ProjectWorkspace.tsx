@@ -8,6 +8,7 @@ import type { Project } from "@/types/api";
 import TaskBoard from "./TaskBoard";
 import KnowledgeLibrary from "./KnowledgeLibrary";
 import Discussions from "./Discussions";
+import Decisions from "./Decisions";
 import AIReview from "./AIReview";
 import WorkspaceExport from "./WorkspaceExport";
 import { ProjectOverview } from "./Execution";
@@ -25,6 +26,7 @@ const tabs = {
   overview: "현황",
   knowledge: "지식",
   discussions: "토론",
+  decisions: "의사결정",
   ai: "AI 검토",
   activity: "활동",
 };
@@ -227,6 +229,13 @@ function WorkspaceContent({ project }: { project: Project }) {
                 projectId={projectId}
                 readOnly={readOnly}
                 onSelectAI={select}
+              />
+            )}
+            {tab === "decisions" && (
+              <Decisions
+                projectId={projectId}
+                owner={project.my_role === "OWNER"}
+                readOnly={readOnly}
               />
             )}
             {tab === "discussions" && (
