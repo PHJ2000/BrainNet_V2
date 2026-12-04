@@ -29,7 +29,14 @@ test("knowledge to task, discussion, AI review and mobile workspace", async ({ p
   await page.getByLabel("토론 내용", { exact: true }).fill("인터뷰 질문부터 합의합시다.");
   await page.getByRole("button", { name: "토론 저장", exact: true }).click();
   await expect(page.getByText("인터뷰 질문부터 합의합시다.", { exact: true })).toBeVisible();
+  await page.route(`**/projects/${project.id}/ai-provider`, (route) =>
+    route.fulfill({ json: { status: "MODEL_MISSING", model: "qwen3:test" } }),
+  );
   await page.getByRole("button", { name: "AI 검토 (1)", exact: true }).click();
+  await expect(page.getByText(/로컬 AI 모델을 아직 받지 않았습니다/)).toBeVisible();
+  await page.unroute(`**/projects/${project.id}/ai-provider`);
+  await page.getByRole("button", { name: "연결 상태 다시 확인" }).click();
+  await expect(page.getByText("AI 제공자가 설정되어 있습니다.")).toBeVisible();
   await page.getByRole("button", { name: "AI 제안 요청", exact: true }).click();
   await expect(page.getByText("검토 대기", { exact: true })).toBeVisible({ timeout: 15000 });
   await page.getByRole("button", { name: "검토 후 과제로 채택", exact: true }).click();

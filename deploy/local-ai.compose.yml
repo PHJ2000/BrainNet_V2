@@ -3,6 +3,7 @@ services:
   spring:
     environment:
       OPENAI_API_KEY: ollama-local
+      BRAINNET_LOCAL_AI_STATUS_URL: http://ollama:11434/api/tags
       OPENAI_API_URL: http://ollama:11434/v1/chat/completions
       OPENAI_MODEL: ${BRAINNET_LOCAL_AI_MODEL:-qwen3:4b-instruct-2507-q4_K_M}
       OPENAI_INPUT_LIMIT: "2500"

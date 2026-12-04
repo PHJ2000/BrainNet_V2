@@ -12,10 +12,15 @@ import java.util.Map;
 class ProjectController {
     private final ProjectService service;
     private final ProjectPresentation presentation;
+    private final ProjectAccessService access;
+    private final NodeProviderService provider;
 
-    ProjectController(ProjectService service, ProjectPresentation presentation) {
+    ProjectController(ProjectService service, ProjectPresentation presentation,
+                      ProjectAccessService access, NodeProviderService provider) {
         this.service = service;
         this.presentation = presentation;
+        this.access = access;
+        this.provider = provider;
     }
 
     @GetMapping("/projects")
@@ -48,6 +53,13 @@ class ProjectController {
             @PathVariable long projectId, @RequestAttribute(JwtAuthFilter.USER_ID) long userId) {
         service.delete(projectId, userId);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/projects/{projectId}/ai-provider")
+    NodeProviderService.ProviderStatus providerStatus(
+            @PathVariable long projectId, @RequestAttribute(JwtAuthFilter.USER_ID) long userId) {
+        access.member(projectId, userId);
+        return provider.status();
     }
 
     @GetMapping("/projects/{projectId}/summary")

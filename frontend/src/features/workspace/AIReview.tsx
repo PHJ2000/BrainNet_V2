@@ -15,6 +15,14 @@ import {
 } from "./api";
 import AIBudget from "./AIBudget";
 
+const providerLabels = {
+  DISABLED: "AI 제공자가 설정되지 않았습니다.",
+  CONFIGURED: "AI 제공자가 설정되어 있습니다.",
+  READY: "로컬 AI 모델이 준비되었습니다.",
+  MODEL_MISSING: "로컬 AI 모델을 아직 받지 않았습니다.",
+  UNREACHABLE: "로컬 AI 제공자에 연결할 수 없습니다.",
+};
+
 const modes = {
   EXPAND: "아이디어 확장",
   SUMMARY: "내용 요약",
@@ -131,6 +139,16 @@ export default function AIReview({
       "proposals",
     ),
     cache = useQueryClient();
+  const provider = useQuery({
+    queryKey: ["ai-provider", projectId],
+    queryFn: async ({ signal }) =>
+      (await apiClient.get<{
+        status: keyof typeof providerLabels;
+        model: string | null;
+      }>(`/projects/${projectId}/ai-provider`, { signal })).data,
+    refetchInterval: 30_000,
+    retry: false,
+  });
   const me = useQuery({
     queryKey: ["me"],
     queryFn: async () =>
@@ -196,14 +214,18 @@ export default function AIReview({
         </p>
       </header>
       <AIBudget projectId={projectId} owner={owner} />
-      {!enabled && (
-        <p
-          role="status"
-          className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
-        >
-          AI 제공자가 설정되지 않았습니다. 기존 검토 기록은 확인할 수 있습니다.
+      <div className="flex flex-wrap items-center gap-2 rounded-md border p-3 text-sm">
+        <p role="status">
+          {provider.data
+            ? providerLabels[provider.data.status]
+            : provider.isError
+              ? "AI 제공자 상태를 확인하지 못했습니다."
+              : "AI 제공자 상태를 확인하는 중…"}
+          {provider.data?.model ? ` · ${provider.data.model}` : ""}
         </p>
-      )}
+        <button type="button" className={button} disabled={provider.isFetching}
+          onClick={() => void provider.refetch()}>연결 상태 다시 확인</button>
+      </div>
       {!readOnly && (
         <form
           className="space-y-4 border-b border-slate-200 pb-6"
