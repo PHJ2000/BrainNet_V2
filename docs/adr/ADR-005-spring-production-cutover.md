@@ -1,10 +1,17 @@
 # ADR-005: Spring 프로젝트·노드 API의 단계적 운영 전환
 
-- 상태: Proposed
+- 상태: 과거 전환 제안 · 작성 시점의 기준 보존
 - 작성일: 2026-08-29
 - 대상: Spring vertical slice의 프로젝트·노드 HTTP 경로와 FastAPI WebSocket 연동
 - 선행 결정: ADR-002는 프로젝트·노드 트랜잭션 코어의 Spring 전환을 채택했고, ADR-004는 일반·AI
   노드 생성을 하나의 Spring write owner로 묶고 프로젝트 WebSocket은 FastAPI에 유지하기로 결정했다.
+
+## 이후 구현과 운영 적용 기준
+
+- PR #22가 로컬·개발 REST 기본 경로를 Spring으로 전환했고, 당시의 FastAPI 복귀 경로는 [REST 전환 기록](../migration/rest-migration.md)에 설명되어 있다.
+- [PR #25](https://github.com/PHJ2000/BrainNet_V2/pull/25)의 작업 공간 구성에서는 업무 REST와 스키마 이전을 Spring/Flyway가 맡고 Python은 WebSocket relay를 맡는다. Spring이 커밋한 이벤트는 PostgreSQL outbox와 알림을 통해 relay로 전달한다.
+- 아래의 Alembic 소유권, 외부 pub/sub 및 FastAPI 업무 경로 복귀는 당시 후보 구성의 계약이다. 작업 공간 구성은 [현재 이전 절차](../migration/spring-workspace.md)를 따르며, 되돌릴 때는 이관 전 DB 백업과 이전 이미지를 함께 사용한다.
+- 로컬과 CI의 이관·실시간 검증 기록은 별도로 볼 수 있다. 실제 운영 canary·soak·복구 리허설은 이 ADR의 이력이나 로컬 통과 기록으로 완료 처리하지 않는다.
 
 ## 결정 질문
 
