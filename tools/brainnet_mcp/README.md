@@ -25,7 +25,7 @@ uv venv --python 3.12
 uv pip install -r tools/brainnet_mcp/requirements.txt
 ```
 
-BrainNet에 로그인해 발급받은 `access_token`을 MCP 클라이언트의 서버 환경변수로 전달합니다. 로컬 API의 `/docs`에서 `POST /auth/login`을 실행해 토큰을 발급받을 수 있습니다. 로그인한 사용자가 접근할 수 있는 프로젝트 ID는 프로젝트 화면 또는 `GET /projects` 응답에서 확인할 수 있습니다.
+BrainNet에 로그인해 발급받은 `access_token`을 MCP 클라이언트의 서버 환경변수로 전달합니다. 로컬 API의 `POST /auth/login`에 이메일을 `username`으로, 비밀번호를 `password`로 폼 전송하면 로그인 응답을 받을 수 있습니다. 로그인한 사용자가 접근할 수 있는 프로젝트 ID는 프로젝트 화면 또는 `GET /projects` 응답에서 확인할 수 있습니다.
 
 클라이언트에 다음 서버 설정을 추가합니다. 경로는 현재 작업환경의 절대 경로로 지정합니다. 로그인 토큰을 설정 파일에 적을 경우 파일은 로컬에 보관합니다.
 
@@ -43,15 +43,9 @@ BrainNet에 로그인해 발급받은 `access_token`을 MCP 클라이언트의 �
 별도의 Docker Compose 프로젝트에서 실행합니다. 스크립트는 테스트 DB에 임시 계정과 프로젝트를 생성하고, BrainNet의 모의 AI 응답으로 추천 노드를 준비합니다.
 
 ```bash
-compose=(docker compose -p brainnet-mcp-check -f deploy/local-validation.compose.yml -f tools/brainnet_mcp/compose.verify.yml)
-"${compose[@]}" build fastapi spring
-"${compose[@]}" up -d --no-build fastapi spring provider
-for target in fastapi:8000 spring:8080; do
-  address=$("${compose[@]}" port "${target%:*}" "${target#*:}")
-  curl -fsS --retry 15 --retry-all-errors --retry-delay 1 "http://$address/health" > /dev/null
-  .venv/bin/python tools/brainnet_mcp/check_mcp.py --port "${address##*:}"
-done
-"${compose[@]}" down
+compose=(docker compose -p brainnet-mcp-check -f deploy/spring-workspace.compose.yml)
+"${compose[@]}" up --build -d --wait --wait-timeout 240
+.venv/bin/python tools/brainnet_mcp/check_mcp.py --port 18180
 ```
 
 공식 SDK의 MCP 클라이언트가 서버 프로세스를 실행해 도구 검색과 호출을 검증합니다. 미채택 목록의 상태 필터와 개수 제한, 선택한 가지의 하위 노드 범위, 동일 제목 처리, 일부 결과 표시, 프로젝트 외부 사용자의 접근 거절을 확인합니다.
@@ -63,8 +57,7 @@ done
 재현하려면 위 통합 검증용 Compose를 실행한 상태에서 다음 명령을 실행합니다. 로그인된 Codex CLI가 필요합니다.
 
 ```bash
-address=$("${compose[@]}" port spring 8080)
-.venv/bin/python tools/brainnet_mcp/demo_mcp.py --port "${address##*:}"
+.venv/bin/python tools/brainnet_mcp/demo_mcp.py --port 18180
 ```
 
 스크립트는 테스트 DB에 계정 두 개와 프로젝트를 만들고, 모의 AI 추천 한 개와 수동 초안 두 개를 준비합니다. Codex CLI는 별도 임시 디렉터리에서 BrainNet MCP 서버에 연결합니다. 같은 한국어 요청을 두 번 보내고, 이벤트에 기록된 도구 호출 인자와 반환된 노드가 모델 답변에 인용됐는지 검증합니다. 비회원에게는 접근 거절이 전달되고 노드 내용이 반환되지 않는지도 확인합니다.
@@ -72,5 +65,11 @@ address=$("${compose[@]}" port spring 8080)
 [가지 검토 실행 기록](branch-review-transcript.md)에서는 온보딩 가지를 조회한 모델이 기존 체크리스트와 의미가 겹치는 후보를 제외하고, 나머지 세 후보의 원본 ID와 이유를 제시하는 흐름을 볼 수 있습니다. 별도 가지의 데이터와 프로젝트 비회원의 응답도 검증합니다.
 
 ```bash
-.venv/bin/python tools/brainnet_mcp/demo_branch_review.py --port "${address##*:}"
+.venv/bin/python tools/brainnet_mcp/demo_branch_review.py --port 18180
+```
+
+검증을 끝낸 후 임시 서비스와 테스트 DB를 제거합니다.
+
+```bash
+"${compose[@]}" down -v
 ```
