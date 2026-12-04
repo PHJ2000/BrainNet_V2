@@ -543,7 +543,8 @@ class WorkspaceBackupService {
         var savedProposals = new ArrayList<Map<String, Object>>();
         for (var p :
                 bounded(
-                        "SELECT * FROM ai_proposal WHERE project_id=? ORDER BY created_at,id",
+                        "SELECT * FROM ai_proposal WHERE project_id=?"
+                                + " AND mode IN ('EXPAND','SUMMARY','ACTION') ORDER BY created_at,id",
                         500,
                         pid)) {
             var row =
