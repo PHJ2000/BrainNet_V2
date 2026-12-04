@@ -9,6 +9,7 @@ import TaskBoard from "./TaskBoard";
 import KnowledgeLibrary from "./KnowledgeLibrary";
 import Discussions from "./Discussions";
 import Decisions from "./Decisions";
+import DecisionReview from "./DecisionReview";
 import AIReview from "./AIReview";
 import WorkspaceExport from "./WorkspaceExport";
 import { ProjectOverview } from "./Execution";
@@ -27,6 +28,7 @@ const tabs = {
   knowledge: "지식",
   discussions: "토론",
   decisions: "의사결정",
+  "decision-review": "결정 검토",
   ai: "AI 검토",
   activity: "활동",
 };
@@ -147,7 +149,7 @@ export default function ProjectWorkspace({ project }: { project: Project }) {
   const params = useSearchParams();
   return (
     <WorkspaceContent
-      key={`${project.id}:${params.get("view")}:${params.get("task")}:${params.get("thread")}:${params.get("node")}`}
+      key={`${project.id}:${params.get("view")}:${params.get("task")}:${params.get("thread")}:${params.get("node")}:${params.get("review")}`}
       project={project}
     />
   );
@@ -237,6 +239,11 @@ function WorkspaceContent({ project }: { project: Project }) {
                 owner={project.my_role === "OWNER"}
                 readOnly={readOnly}
               />
+            )}
+            {tab === "decision-review" && (
+              <DecisionReview projectId={projectId} readOnly={readOnly} enabled={!!project.ai_enabled}
+                owner={project.my_role === "OWNER"}
+                mode={params.get("review")} initialNode={params.get("node") ?? ""} />
             )}
             {tab === "discussions" && (
               <Discussions

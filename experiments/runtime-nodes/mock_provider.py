@@ -1,6 +1,7 @@
 """Local OpenAI-compatible HTTP fault fixture. Never contacts an external provider."""
 import asyncio
 from collections import Counter
+import json
 from contextlib import asynccontextmanager
 import time
 from fastapi import FastAPI, Request
@@ -46,6 +47,27 @@ async def completion(request: Request):
         return PlainTextResponse('{invalid', media_type='application/json')
     await asyncio.sleep(.2)
     answer = '' if '[empty]' in prompt else '1. 검증용 아이디어'
+    system = body['messages'][0]['content']
+    if "두 요구사항은 source_a와 source_b" in system:
+        sources = json.loads(prompt)
+        quote = "원문에 없는 문장" if "[bad-quote]" in prompt else sources['source_a']
+        answer = json.dumps({
+            'scenario': "비회원이 탭을 닫고 다음 날 다시 오면 지도를 복원해야 할까요?",
+            'options': ["어제 작성한 지도를 복원한다", "빈 지도에서 새로 시작한다"],
+            'quotes': {'a': quote, 'b': sources['source_b']},
+        }, ensure_ascii=False)
+    if "evidence는 새 근거" in system:
+        data = json.loads(prompt)
+        evidence = data['evidence']
+        confirmed = []
+        if "사내 PC에서" in evidence:
+            confirmed = [{
+                'candidate': hold['candidate'],
+                'condition': condition['condition'],
+                'quote': evidence,
+                'change': "음성을 외부로 보내지 않고 처리할 수 있습니다.",
+            } for hold in data['candidates'] for condition in hold['conditions'] if "외부" in condition['blocker']]
+        answer = json.dumps({'confirmed': confirmed}, ensure_ascii=False)
     if '[blank-first]' in prompt:
         answer = '\n1. 검증용 아이디어'
     return {'id': 'fixture', 'object': 'chat.completion', 'created': int(time.time()),
