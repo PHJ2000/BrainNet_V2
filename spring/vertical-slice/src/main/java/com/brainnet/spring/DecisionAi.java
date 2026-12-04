@@ -21,7 +21,9 @@ final class DecisionAi {
                     요구사항에 적힌 규칙은 두 행동이 모두 지켜야 합니다. 시간, 대상 또는 적용 범위가 정해지지 않은
                     구체적인 순간을 하나 골라, 그 순간에 시스템이 무엇을 해야 할지 물으세요.
                     상황과 질문을 두 문장 이내로 적고 물음표로 끝내세요. 설명은 쓰지 마세요.
-                    같은 사건에 대한 서로 배타적인 행동 두 개를 options에 쓰세요.
+                    질문은 단 하나의 동작을 할지 말지 묻는 예/아니요 질문입니다.
+                    options에는 그 동작을 한다는 답과 하지 않는다는 답을 순서대로 쓰세요.
+                    예: ["해당 동작을 한다","해당 동작을 하지 않는다"]. 원문을 그대로 한 줄씩 나열하면 안 됩니다.
                     원문을 따르는 두 행동을 찾지 못했다면 {"scenario":null}을 반환하세요.
                     JSON 형식: {"scenario":"상황과 질문?","options":["행동 A","행동 B"],
                     "quotes":{"a":"source_a의 정확한 인용","b":"source_b의 정확한 인용"}}
@@ -81,16 +83,22 @@ final class DecisionAi {
         fields(output, "scenario", "options", "quotes");
         if (output.size() == 1 && output.containsKey("scenario") && output.get("scenario") == null)
             return new Scenario(null, List.of(), List.of());
-        String question = text(output, "scenario", 1, 280, null);
-        if (!question.endsWith("?")) throw new IllegalArgumentException();
-        if (!(output.get("options") instanceof List<?> rawOptions) || rawOptions.size() != 2)
-            throw new IllegalArgumentException();
-        var options = rawOptions.stream().map(o -> text(o instanceof String s ? s : null, "option", 1, 240)).toList();
-        if (options.getFirst().equalsIgnoreCase(options.getLast())) throw new IllegalArgumentException();
         var quoted = map(output.get("quotes"));
         fields(quoted, "a", "b");
-        return new Scenario(question, options, List.of(quote(sources.getFirst(), quoted, "a"),
+        return editedScenario(output, List.of(quote(sources.getFirst(), quoted, "a"),
                 quote(sources.getLast(), quoted, "b")));
+    }
+
+    static Scenario editedScenario(Map<String, Object> input, List<Quote> quotes) {
+        String question = text(input, "scenario", 1, 280, null);
+        if (!question.endsWith("?"))
+            throw fail(422, "DECISION_INVALID_QUESTION", "End the question with a question mark");
+        if (!(input.get("options") instanceof List<?> rawOptions) || rawOptions.size() != 2)
+            throw fail(422, "DECISION_INVALID_QUESTION", "Two options are required");
+        var options = rawOptions.stream().map(o -> text(o instanceof String s ? s : null, "option", 1, 240)).toList();
+        if (options.getFirst().equalsIgnoreCase(options.getLast()))
+            throw fail(422, "DECISION_INVALID_QUESTION", "Two distinct options are required");
+        return new Scenario(question, options, quotes);
     }
 
     private static Quote quote(Map<String, Object> source, Map<String, Object> quoted, String key) {

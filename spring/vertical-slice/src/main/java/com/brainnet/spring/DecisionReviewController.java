@@ -36,11 +36,12 @@ class DecisionReviewController {
     void change(@PathVariable long pid, @RequestAttribute(JwtAuthFilter.USER_ID) long uid,
                 @PathVariable String id, @PathVariable String action, @RequestBody Map<String, Object> body) {
         action = choice(action, "action", "publish", "vote", "reveal", "decide");
-        fields(body, "choice", "acceptance_condition");
+        if ("publish".equals(action)) fields(body, "scenario", "options");
+        else fields(body, "choice", "acceptance_condition");
         Integer option = "vote".equals(action) || "decide".equals(action) ?
                 (int) integer(body, "choice", 1, 2, 0) : null;
         String condition = "decide".equals(action) ? text(body, "acceptance_condition", 1, 1000, null) : null;
-        reviews.changePoll(pid, uid, uuid(id), action, option, condition);
+        reviews.changePoll(pid, uid, uuid(id), action, option, condition, "publish".equals(action) ? body : Map.of());
     }
 
     @GetMapping("/idea-holds")

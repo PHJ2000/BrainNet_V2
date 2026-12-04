@@ -86,10 +86,10 @@ const NodeContextMenu = memo(function NodeContextMenu({
       <Item disabled={!canConvert} onClick={onConvert}>
         실행 항목으로 만들기
       </Item>
-      <Submenu disabled={!canConvert} label="결정 검토">
-        <Item disabled={!aiEnabled} onClick={() => onDecisionReview("poll")}>해석 확인의 원문으로 선택</Item>
+      <Submenu disabled={readOnly} label="결정 검토">
+        <Item disabled={!canConvert || !aiEnabled} onClick={() => onDecisionReview("poll")}>해석 확인의 원문으로 선택</Item>
         <Item onClick={() => onDecisionReview("hold")}>보류 사유 기록</Item>
-        <Item disabled={!aiEnabled} onClick={() => onDecisionReview("evidence")}>새 근거로 확인</Item>
+        <Item disabled={!canConvert || !aiEnabled} onClick={() => onDecisionReview("evidence")}>새 근거로 확인</Item>
       </Submenu>
       <Item onClick={onDetails}>이력과 가지 지표 보기</Item>
       <Item onClick={onCollapse}>가지 접기 / 펼치기</Item>

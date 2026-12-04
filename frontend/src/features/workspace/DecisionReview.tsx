@@ -40,7 +40,8 @@ const errors: Record<string, string> = {
   DECISION_VOTE_CLOSED: "현재 응답을 받을 수 없습니다. 최신 투표 상태를 확인해 주세요.",
   DECISION_ALREADY_VOTED: "이미 응답을 제출했습니다.",
   DECISION_ALREADY_FINAL: "다른 사람이 합의 조건을 먼저 기록했습니다.",
-  DECISION_INVALID_NODE: "1~4,000자의 내용이 있는 활성 노드를 선택해 주세요.",
+  DECISION_INVALID_QUESTION: "질문은 물음표로 끝내고 서로 다른 선택지 두 개를 입력해 주세요.",
+  DECISION_INVALID_NODE: "1~4,000자의 내용이 있는 노드를 선택해 주세요. 해석 확인과 새 근거에는 활성 노드를 사용합니다.",
   DECISION_NOT_READY: "사용할 수 있는 검토 결과가 없습니다.",
   IDEA_ALREADY_HELD: "이 아이디어는 이미 보류 중입니다.",
   IDEA_NOT_COMPARABLE: "보류 중인 아이디어와 다른 노드를 근거로 골라 주세요.",
@@ -147,6 +148,7 @@ function NodePicker({ label, value, setValue, nodes }: {
 
 function PollCard({ poll, projectId, readOnly }: { poll: Poll; projectId: number; readOnly: boolean }) {
   const action = useAction(projectId), [condition, setCondition] = useState(""), [choice, setChoice] = useState("");
+  const [edited, setEdited] = useState<{ scenario: string; options: string[] } | null>(null);
   const path = `interpretation-polls/${poll.job.id}`;
   const question = poll.question;
   const manage = poll.can_manage && !readOnly;
@@ -177,7 +179,32 @@ function PollCard({ poll, projectId, readOnly }: { poll: Poll; projectId: number
             </li>
           ))}
         </ol>
-        {manage && !poll.published_at && <button className={primary} disabled={action.busy} onClick={() => void action.post(`${path}/publish`)}>비공개 응답 받기</button>}
+        {manage && !poll.published_at && (
+          <form className="space-y-3" onSubmit={(event) => {
+            event.preventDefault();
+            void action.post(`${path}/publish`, edited ?? {});
+          }}>
+            <details className="space-y-2 rounded-lg border border-slate-200 p-3 text-sm">
+              <summary className="cursor-pointer">질문과 선택지 다듬기</summary>
+              <label className="block">상황과 질문
+                <textarea className={field} aria-label="상황과 질문" rows={2} maxLength={280} required
+                  value={edited?.scenario ?? question.scenario}
+                  onChange={(event) => setEdited({ scenario: event.target.value, options: edited?.options ?? question.options })} />
+              </label>
+              {question.options.map((option, index) => (
+                <label key={index} className="block">선택지 {index + 1}
+                  <input className={field} required maxLength={240} value={edited?.options[index] ?? option}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      const options = (edited?.options ?? question.options).map((current, position) => position === index ? value : current);
+                      setEdited({ scenario: edited?.scenario ?? question.scenario ?? "", options });
+                    }} />
+                </label>
+              ))}
+            </details>
+            <button className={primary} disabled={action.busy}>비공개 응답 받기</button>
+          </form>
+        )}
         {poll.published_at && !poll.revealed_at && (
           <div className="space-y-2">
             <p className={muted}>공개하기 전에는 각자 자신의 답만 볼 수 있습니다. 공개하면 응답이 마감됩니다.</p>
@@ -220,6 +247,7 @@ function Interpretations({ projectId, nodes, readOnly, enabled, initialNode }: S
   const action = useAction(projectId);
   const [first, setFirst] = useState(initialNode), [second, setSecond] = useState("");
   const records = query.data?.pages.flatMap((page) => page.items) ?? [];
+  const activeNodes = nodes.filter((node) => node.state === "ACTIVE");
   return (
     <section className="space-y-4" aria-label="해석 확인">
       {!readOnly && <form className={panel} onSubmit={(event) => {
@@ -231,8 +259,8 @@ function Interpretations({ projectId, nodes, readOnly, enabled, initialNode }: S
         <p className={muted}>원문 두 개로 팀원이 다르게 행동할 수 있는 상황을 찾습니다. 선택한 노드 내용은 AI 제공자에게 전송됩니다.</p>
         {!enabled && <p className={muted}>새 상황을 만들려면 AI 제공자를 연결하세요.</p>}
         <fieldset className="grid gap-3 sm:grid-cols-2" disabled={!enabled || action.busy}>
-          <NodePicker label="첫 번째 원문" value={first} setValue={setFirst} nodes={nodes} />
-          <NodePicker label="두 번째 원문" value={second} setValue={setSecond} nodes={nodes} />
+          <NodePicker label="첫 번째 원문" value={first} setValue={setFirst} nodes={activeNodes} />
+          <NodePicker label="두 번째 원문" value={second} setValue={setSecond} nodes={activeNodes} />
         </fieldset>
         <button className={primary} disabled={!enabled || action.busy || !first || !second || first === second}>AI에 상황 요청</button>
         {action.error && <p className="text-sm text-red-700" role="alert">{action.error}</p>}
@@ -297,7 +325,7 @@ function HeldIdeas({ projectId, nodes, readOnly, enabled, owner, initialNode, mo
           <p className={muted}>근거 노드와 보류 후보 최대 4개의 원문과 사유를 AI 제공자에게 전송합니다.</p>
           {!enabled && <p className={muted}>새 근거를 확인하려면 AI 제공자를 연결하세요.</p>}
           <fieldset className="space-y-3" disabled={!enabled || action.busy}>
-            <NodePicker label="새 근거 노드" value={evidence} setValue={setEvidence} nodes={nodes} />
+            <NodePicker label="새 근거 노드" value={evidence} setValue={setEvidence} nodes={nodes.filter((node) => node.state === "ACTIVE")} />
             <label className="block text-sm">비교 대상
               <select aria-label="비교 대상" className={field} value={target} onChange={(event) => setTarget(event.target.value)}>
                 <option value="">관련 보류 아이디어 자동 선택</option>
@@ -375,7 +403,7 @@ export default function DecisionReview({ projectId, readOnly, enabled, owner, mo
   });
   const props = {
     projectId, readOnly, enabled, owner, initialNode,
-    nodes: (nodes.data ?? []).filter((node) => node.state === "ACTIVE" && node.content.trim()),
+    nodes: (nodes.data ?? []).filter((node) => node.content.trim()),
   };
   return (
     <section className="max-w-4xl space-y-4">

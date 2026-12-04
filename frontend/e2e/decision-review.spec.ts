@@ -18,12 +18,13 @@ async function project(request: APIRequestContext, headers: Record<string, strin
   const id = (await created.json()).id;
   const base = `/projects/${id}`;
   const root = (await (await request.get(`${base}/nodes`, { headers })).json())[0].id;
-  const createNode = async (content: string) => {
+  const createNode = async (content: string, activate = true) => {
     const response = await request.post(`${base}/nodes`, {
       headers: { ...headers, "Idempotency-Key": randomUUID() }, data: { content, parent_id: root },
     });
     expect(response.status(), await response.text()).toBe(201);
     const created = (await response.json())[0];
+    if (!activate) return created;
     const active = await request.post(`${base}/nodes/${created.id}/activate`, { headers });
     expect(active.status(), await active.text()).toBe(200);
     return await active.json();
@@ -61,6 +62,8 @@ test("two teammates answer privately before the interpretation split and accepta
 
   const before = await (await request.get(`${base}/interpretation-polls`, { headers: editor.headers })).json();
   expect(before.items).toEqual([]);
+  await question.getByText("질문과 선택지 다듬기").click();
+  await question.getByLabel("선택지 2", { exact: true }).fill("노드를 복원하지 않고 빈 지도를 연다");
   await question.getByRole("button", { name: "비공개 응답 받기" }).click();
   await question.getByRole("button", { name: "1번으로 응답" }).click();
   await expect(question).toContainText("내 응답");
@@ -75,6 +78,7 @@ test("two teammates answer privately before the interpretation split and accepta
     await teammate.addInitScript(token => localStorage.setItem("token", token), editor.token);
     const editorPage = await teammate.newPage();
     await editorPage.goto(pagePath);
+    await expect(editorPage.getByText("노드를 복원하지 않고 빈 지도를 연다", { exact: true })).toBeVisible();
     await editorPage.getByRole("button", { name: "2번으로 응답" }).click();
     await expect(editorPage.getByText("내 응답", { exact: true })).toBeVisible();
     expect(await editorPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -95,7 +99,7 @@ test("opt-in watches new graph evidence without reviving an idea until an editor
   const owner = await account(request, "hold-owner");
   const outsider = await account(request, "hold-outsider");
   const { base, createNode, pagePath } = await project(request, owner.headers);
-  const idea = await createNode("회의 음성 녹취로 마인드맵 만들기");
+  const idea = await createNode("회의 음성 녹취로 마인드맵 만들기", false);
   await page.addInitScript(token => localStorage.setItem("token", token), owner.token);
   await page.goto(`${pagePath}&review=hold&node=${idea.id}`);
   const ideaPick = page.getByRole("combobox", { name: "보류할 아이디어", exact: true });

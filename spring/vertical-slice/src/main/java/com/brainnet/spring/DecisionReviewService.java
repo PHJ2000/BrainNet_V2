@@ -52,7 +52,8 @@ class DecisionReviewService {
     }
 
     @Transactional
-    void changePoll(long pid, long uid, String id, String action, Integer choice, String condition) {
+    void changePoll(long pid, long uid, String id, String action, Integer choice, String condition,
+                    Map<String, Object> edits) {
         var project = access.lock(pid, uid, true);
         var row = requireJob(pid, id, INTERPRETATION);
         var state = repo.one("SELECT * FROM interpretation_poll WHERE id=?", id);
@@ -64,6 +65,10 @@ class DecisionReviewService {
             case "publish" -> {
                 if (state.get("published_at") != null) return;
                 row.sources().forEach(source -> requireCurrent(pid, source));
+                if (!edits.isEmpty()) {
+                    var edited = editedScenario(edits, scenario(row).quotes());
+                    repo.db.update("UPDATE ai_proposal SET output=?,updated_at=now() WHERE id=?", repo.encode(edited), id);
+                }
                 repo.db.update("UPDATE interpretation_poll SET published_at=now() WHERE id=?", id);
             }
             case "vote" -> {
@@ -123,7 +128,7 @@ class DecisionReviewService {
                 throw fail(409, "REQUEST_ID_REUSED", "Hold ID belongs to another request");
             return;
         }
-        var source = activeSource(pid, node);
+        var source = requireSource(pid, node, false);
         int inserted = repo.db.update("""
                 INSERT INTO idea_hold(id,project_id,node_id,source,reason)
                 VALUES(?,?,?,?::jsonb,?) ON CONFLICT DO NOTHING
@@ -163,7 +168,7 @@ class DecisionReviewService {
             var terms = terms(evidence.content());
             candidates = repo.rows("""
                     SELECT h.* FROM idea_hold h JOIN node n ON n.project_id=h.project_id AND n.id=h.node_id
-                    WHERE h.project_id=? AND h.reopened_at IS NULL AND h.node_id<>? AND n.state='ACTIVE'
+                    WHERE h.project_id=? AND h.reopened_at IS NULL AND h.node_id<>?
                     ORDER BY h.created_at DESC,h.id DESC
                     """, pid, node).stream().map(row -> repo.view(row, Hold.class))
                     .map(hold -> new RankedHold(hold, overlap(hold, terms)))
@@ -174,7 +179,7 @@ class DecisionReviewService {
             var candidate = repo.view(repo.item("idea_hold", pid, target), Hold.class);
             if (candidate.reopened_at() != null || candidate.node_id() == node)
                 throw fail(409, "IDEA_NOT_COMPARABLE", "Select an open hold and a different evidence node");
-            activeSource(pid, candidate.node_id());
+            requireSource(pid, candidate.node_id(), false);
             candidates = List.of(candidate);
         }
         if (candidates.isEmpty()) {
@@ -218,7 +223,7 @@ class DecisionReviewService {
                 throw fail(409, "DECISION_NOT_READY", "This check did not find a change for that hold");
             requireCurrent(pid, row.sources().getFirst());
         }
-        activeSource(pid, candidate.node_id());
+        requireSource(pid, candidate.node_id(), false);
         repo.db.update("UPDATE idea_hold SET reopened_at=now(),reopening_check_id=? WHERE id=?", check, id);
     }
 
@@ -270,7 +275,7 @@ class DecisionReviewService {
                 return;
             // Read the current node after locking the project. Node edits lock the node before
             // updating the pending row, so use the same order here.
-            var source = findActiveSource(pid, node);
+            var source = findSource(pid, node, true);
             if (repo.one("""
                     SELECT node_id FROM idea_evidence_pending WHERE project_id=? AND node_id=?
                     AND available_at<=now() FOR UPDATE
@@ -337,16 +342,21 @@ class DecisionReviewService {
     }
 
     private WorkspaceViews.Source activeSource(long pid, long id) {
-        var source = findActiveSource(pid, id);
+        return requireSource(pid, id, true);
+    }
+
+    private WorkspaceViews.Source requireSource(long pid, long id, boolean active) {
+        var source = findSource(pid, id, active);
         if (source == null)
-            throw fail(422, "DECISION_INVALID_NODE", "Select an active node with 1 to 4,000 characters");
+            throw fail(422, "DECISION_INVALID_NODE", "Select a valid node with 1 to 4,000 characters");
         return source;
     }
 
-    private WorkspaceViews.Source findActiveSource(long pid, long id) {
+    private WorkspaceViews.Source findSource(long pid, long id, boolean active) {
         var row = repo.one("""
-                SELECT id,version,content FROM node WHERE project_id=? AND id=? AND state='ACTIVE' FOR SHARE
-                """, pid, id);
+                SELECT id,version,content FROM node
+                WHERE project_id=? AND id=? AND (NOT ? OR state='ACTIVE') FOR SHARE
+                """, pid, id, active);
         return row == null || !validText(str(row.get("content")), 1, 4000) || str(row.get("content")).isBlank()
                 ? null : repo.view(row, WorkspaceViews.Source.class);
     }
