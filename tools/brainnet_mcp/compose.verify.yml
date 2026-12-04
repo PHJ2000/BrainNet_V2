@@ -1,0 +1,9 @@
+services:
+  fastapi:
+    image: brainnet-mcp-verify-fastapi
+    ports: ["127.0.0.1::8000"]
+  spring:
+    image: brainnet-mcp-verify-spring
+    ports: ["127.0.0.1::8080"]
+  provider:
+    image: brainnet-mcp-verify-fastapi
